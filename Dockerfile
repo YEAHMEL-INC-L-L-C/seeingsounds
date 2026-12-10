@@ -17,7 +17,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 COPY api/requirements.txt api/requirements.txt
 RUN pip install --no-cache-dir -r api/requirements.txt
-COPY math_engine.py visual_engine.py ./
+COPY math_engine.py visual_engine.py mastering_engine.py ./
 COPY api ./api
 COPY --from=web /app/dist ./dist
 RUN useradd --system --uid 10001 app
