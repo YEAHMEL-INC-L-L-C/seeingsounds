@@ -9,6 +9,9 @@ the Python engines and serves the React interface.
     |--> POST /api/analyze  math_engine.py: BPM, key, chroma, beat grid, phrases, tension
     |                       (?include_visual=true adds the /api/visual frames, one upload)
     |--> POST /api/visual   visual_engine.py: deterministic color and motion coordinates
+    |--> POST /api/master   mastering_engine.py: returns the mastered WAV; the before/after
+    |                       report is in the X-Master-Report header (?style=clean|loud|knock
+    |                       &format=pcm24|float32). GET /api/master/styles lists the styles.
     |--> GET  /api/health   liveness check
             |
             v
@@ -34,6 +37,16 @@ The desktop and iOS app run the same math in TypeScript on the device, and
   is held in memory and counts toward the limit.
 - If the server can't be reached, the app analyzes on the device instead, so
   it keeps working offline.
+
+## Mastering
+
+`POST /api/master` reads the upload as stereo, runs the style chain, and returns the
+mastered WAV. Nothing is stored.
+
+- Time: about 4 seconds per minute of audio (a 6-minute 44.1 kHz stereo track took 22 s).
+- Memory: plan on about 10 times the decoded float32 size. The same 6-minute track
+  (127 MB decoded) peaked near 1.2 GB. The `--memory 2Gi` below covers tracks up to
+  roughly 9 minutes; raise it for longer ones.
 
 ## Deploy
 

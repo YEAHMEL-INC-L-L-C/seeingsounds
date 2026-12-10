@@ -62,6 +62,19 @@ npm run dev
 
 Then open http://localhost:3000.
 
+### Mastering studio (Phase 1)
+
+The **Master** tab masters a finished mix, measured end to end. Drop in a track, pick a style, and get:
+
+- Three styles: **Clean** (-13 LUFS, -1.2 dBTP), **Loud** (-9 LUFS, -1.0 dBTP) and **808 Knock** (-10 LUFS, -1.0 dBTP)
+- Before and after loudness (LUFS, ITU-R BS.1770), true peak (dBTP, 8x oversampled) and average spectrum
+- An A/B player that switches between your original and the master in place, with optional loudness matching
+- A download as a 24-bit or 32-bit float WAV
+
+[`mastering_engine.py`](mastering_engine.py) is plain signal math: high-pass, EQ, a feed-forward compressor, light saturation, and a look-ahead limiter, looped until the loudness hits the target and the true peak sits under the ceiling. No machine learning, and the same file and style always give the same result. The meters are checked against ffmpeg's EBU R128 filter in `tests/test_mastering.py`.
+
+Mastering runs on the Python server, so in development start it next to the web app: `hypercorn api.main:app --bind 127.0.0.1:8080`. Phase 2 adds reference matching and sliders; Phase 3 brings it into the CLAP/VST plug-in.
+
 ### Web app on Google Cloud Run
 
 The web version runs as one container on Google Cloud Run: a FastAPI server that runs the Python engines and serves the interface, scaling to zero when idle. See [docs/cloud-run.md](docs/cloud-run.md) for deployment, upload limits and costs.
@@ -98,6 +111,8 @@ On Windows, activate the environment with `.venv\Scripts\activate`.
 - [x] Offline cover visualizer for ZEAL (16:9, 9:16, square)
 - [x] Deeper analysis: key, beat grid, phrasing, tension and release
 - [x] Local web app: upload a track and see the analysis
+- [x] Mastering studio, Phase 1: three styles, measured before/after, A/B, WAV download
+- [ ] Mastering studio, Phase 2: reference matching and sliders
 - [ ] Editable rules that map sound to color, motion, and type
 - [ ] First public demo
 

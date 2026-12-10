@@ -1,5 +1,6 @@
 import express from 'express';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { analyzeAudioSamples } from './src/engine/mathEngine.ts';
 import { encodeMonoWav, parseWavBuffer } from './src/engine/wavParser.ts';
@@ -8,12 +9,37 @@ import { generateDeterministicTestTrack } from './src/engine/sampleTrack.ts';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 const isProd = process.env.NODE_ENV === 'production';
+// Mastering runs in the Python engine. In development this server forwards
+// /api/master* to it: `hypercorn api.main:app --bind 127.0.0.1:8080`.
+const PYTHON_API_URL = process.env.PYTHON_API_URL || 'http://127.0.0.1:8080';
 
 async function startServer() {
   const app = express();
 
   app.use('/api/analyze', express.raw({ type: ['audio/*', 'application/octet-stream'], limit: '4gb' }));
   app.use(express.json({ limit: '50mb' }));
+
+  app.use('/api/master', async (req, res) => {
+    try {
+      const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
+      const upstream = await fetch(PYTHON_API_URL + req.originalUrl, {
+        method: req.method,
+        headers: { 'content-type': req.headers['content-type'] || 'application/octet-stream' },
+        body: hasBody ? (Readable.toWeb(req) as unknown as ReadableStream) : undefined,
+        duplex: 'half',
+      } as RequestInit);
+      res.status(upstream.status);
+      for (const name of ['content-type', 'content-disposition', 'x-master-report', 'cache-control']) {
+        const value = upstream.headers.get(name);
+        if (value) res.setHeader(name, value);
+      }
+      res.send(Buffer.from(await upstream.arrayBuffer()));
+    } catch {
+      res.status(502).json({
+        error: `The mastering server is not running. Start it with: hypercorn api.main:app --bind 127.0.0.1:8080`,
+      });
+    }
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'seeing-sounds', runtime: 'node' });
