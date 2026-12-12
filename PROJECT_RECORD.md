@@ -1,12 +1,17 @@
 # Seeing Sounds — Project Record
-**Founder:** Melvin Gregory King (YeahMel) | **Last Updated:** Nov 23, 2026
+**Founder:** Melvin Gregory King (YeahMel) | **Last Updated:** Dec 12, 2026
 
 ## Product Vision
-An interactive, ethical music-to-visual analysis and design studio ("CapCut-style control tuned for musicians, driven by verified music math"). Helps independent artists inspect the mathematical and cognitive structure of their tracks and map sound to customizable visual elements (color, motion, typography) while keeping 100% of audio creation, editing, and visual judgment in human hands.
+An interactive, ethical music-to-visual analysis and design studio ("CapCut-style control tuned for musicians, driven by verified music math"). Helps independent artists inspect the mathematical and cognitive structure of their tracks and map sound to customizable visual elements (color, motion, typography) Everything that is Seeing Sounds is pure creativity, fueled by an ultra learning machine, and the artist keeps the final say on everything they write, record, produce and release.
 
 ## Confirmed Requirements
-- Zero AI audio generation, voice alteration, or audio editing (belongs strictly to DAWs).
-- Zero AI image generation; visuals are driven by deterministic audio math + human-editable rules.
+- **Creative AI policy** (updated by Mel on Dec 12, 2026; replaces the earlier "zero AI image generation" rule):
+  - Generative AI for images and video is allowed. Asking for a detailed image or video of what you want is a creative choice and breaks no rule. Generative AI isn't cheating, whoever uses it: it is AI doing its job.
+  - The strictest line: AI never writes the artist's lyrics word for word, never alters a voice to sound like someone else, and never generates songs or audio. Any processing of the artist's audio (such as the mastering studio) is measured math, not AI.
+  - AI may give quick suggestions: rhyme and structure schemes, wordplay ideas, timing, emphasis, conviction and enunciation.
+  - Before any suggestions, the app shows Mel's reminder in a yellow box with red text: "Although these features are always available, Mel believes in pushing through any writer's block with pure creative focus." A checkbox in the box asks the person to agree to the updated Terms of Service and Privacy Policy. Suggestions stay locked until it is ticked; the agreement is saved on the device for that version of the terms and asked again when they change.
+  - The human has the final say on what they write, record, produce and release. What happens after release is in their hands.
+- Visuals: the visualizer is driven by deterministic audio math and human-editable rules. AI images and video, when added, follow the Seeing Sounds style guide (palette, fonts, mood), and the artist picks, edits or rejects every result.
 - Mathematical accuracy first: all beat grids, durations, and energy/pitch numbers must add up.
 - Cognitive & music-theoretic grounding (GTTM phrasing, Implication-Realization tension/release, semiotic segmentation, modular pitch math).
 - Gemini API (`gemini-3.8-flash` via `google-genai` SDK) acts as core reasoning/structuring engine, isolated behind `ai_provider.py`.

@@ -9,8 +9,10 @@ Seeing Sounds started as a song by [YeahMel](https://yeahmel.com), produced by S
 ## Principles
 
 - **Math first.** Visuals are driven by measurements of the audio, and the numbers have to add up.
-- **No AI-generated audio or images.** Making and editing music belongs to the artist and their DAW. Artwork comes from the artist.
-- **The artist decides.** The software measures and suggests. Creative judgment stays human.
+- **Pure creativity, fueled by an ultra learning machine.** Generative AI for images and video is welcome. Describing the visual you want, in as much detail as you like, is a creative act, not a shortcut.
+- **Your words and your voice stay yours.** Seeing Sounds never writes your lyrics word for word, never changes your voice to sound like someone else, and never makes songs or audio. It can give quick ideas: schemes, wordplay, timing, emphasis, conviction and enunciation.
+- **Creative focus first.** Before any suggestion, Seeing Sounds shows Mel's reminder in a yellow note: although these features are always available, Mel believes in pushing through any writer's block with pure creative focus.
+- **The artist decides.** You have the final say on what you write, record, produce and release.
 
 The full product definition is in [PROJECT_RECORD.md](PROJECT_RECORD.md).
 
@@ -114,6 +116,7 @@ On Windows, activate the environment with `.venv\Scripts\activate`.
 - [x] Mastering studio, Phase 1: three styles, measured before/after, A/B, WAV download
 - [ ] Mastering studio, Phase 2: reference matching and sliders
 - [ ] Editable rules that map sound to color, motion, and type
+- [ ] AI images and video from a description, in the Seeing Sounds look
 - [ ] First public demo
 
 ## About the creator
