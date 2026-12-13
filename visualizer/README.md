@@ -4,7 +4,7 @@
 
 ## How it decides what moves
 
-All motion comes from audio math. No AI generation is used, and the same inputs always give the same video.
+All motion comes from audio math. No AI generation is used here, and the same inputs always give the same video — this tool is deterministic by design, distinct from Seeing Sounds' separate opt-in AI-generated-visuals feature (see [PROJECT_RECORD.md](../PROJECT_RECORD.md)).
 
 | Signal measured from the audio | What it drives |
 | --- | --- |

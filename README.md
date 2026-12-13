@@ -9,8 +9,10 @@ Seeing Sounds started as a song by [YeahMel](https://yeahmel.com), produced by S
 ## Principles
 
 - **Math first.** Visuals are driven by measurements of the audio, and the numbers have to add up.
-- **No AI-generated audio or images.** Making and editing music belongs to the artist and their DAW. Artwork comes from the artist.
-- **The artist decides.** The software measures and suggests. Creative judgment stays human.
+- **No AI-generated or AI-edited audio.** Making, performing, and producing the music belongs to the artist and their DAW, always.
+- **AI-generated visuals, on the artist's direction.** Seeing Sounds can generate images and video for a track's visuals when the artist describes what they want. Asking for a detailed image or video is direction, not a shortcut — it isn't treated as lesser than drawing it by hand. Illustration, filmography, and hand-made visual art remain, to their maker, the highest form of visual art there is; that respect doesn't change.
+- **Lyrics stay the artist's own words.** Seeing Sounds never generates or completes lyrics verbatim. It can offer quick suggestions — rhyme schemes, wordplay, timing, emphasis, delivery — but the words that get written, recorded, and released are the artist's alone. See [PROJECT_RECORD.md](PROJECT_RECORD.md) for how that feature is gated.
+- **The artist decides.** The software measures and suggests. Creative judgment — what actually ships — stays human.
 
 The full product definition is in [PROJECT_RECORD.md](PROJECT_RECORD.md).
 
