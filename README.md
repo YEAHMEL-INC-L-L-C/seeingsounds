@@ -9,8 +9,13 @@ Seeing Sounds started as a song by [YeahMel](https://yeahmel.com), produced by S
 ## Principles
 
 - **Math first.** Visuals are driven by measurements of the audio, and the numbers have to add up.
-- **Pure creativity, fueled by an ultra learning machine.** Generative AI for images and video is welcome. Describing the visual you want, in as much detail as you like, is a creative act, not a shortcut.
-- **Your words and your voice stay yours.** Seeing Sounds never writes your lyrics word for word, never changes your voice to sound like someone else, and never makes songs or audio. It can give quick ideas: schemes, wordplay, timing, emphasis, conviction and enunciation.
+- **Pure creativity, fueled by an ultra learning machine.** Generative AI for images and video is welcome. Describing the visual you want, in as much detail as you like, is a creative act, not a shortcut. AI visuals follow these guardrails:
+  - **Off by default.** The artist turns it on for each project.
+  - **Labeled.** Anything AI-made is marked in the app and in the metadata of exported files.
+  - **Approved.** Nothing AI-made is used or exported until the artist approves it.
+  - **Separate from the math.** AI never changes the measurements. Beat grids, durations, pitch and energy always come from the deterministic engines.
+  - **Rights respected.** No cloning or imitating real people's voices or likenesses, and no inputs the artist doesn't have the rights to use.
+- **Your words and your voice stay yours.** Seeing Sounds never writes your lyrics word for word, never changes your voice to sound like someone else, and never makes songs or audio. It can give quick ideas: schemes, wordplay, timing, emphasis, conviction and enunciation. Mixing and editing still belong to the artist and their DAW.
 - **Creative focus first.** Before any suggestion, Seeing Sounds shows Mel's reminder in a yellow note: although these features are always available, Mel believes in pushing through any writer's block with pure creative focus.
 - **The artist decides.** You have the final say on what you write, record, produce and release.
 
@@ -129,4 +134,8 @@ Ideas and feedback are welcome. Open an issue to share a suggestion or report a 
 
 ## License
 
-No license has been chosen yet, so all rights are reserved. The ZEAL artwork and music are not part of this repository.
+Copyright (C) 2026 Melvin Gregory King (YeahMel).
+
+The code in this repository is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). You can use, study, change and share it. If you distribute a changed version, or run one as a service that other people use over a network, you have to make your source code available to them under the same license.
+
+The license covers the code only. The names "Seeing Sounds", "YeahMel" and "ZEAL", the logos, and all artwork and music are not licensed under the AGPL, and all rights to them are reserved. The ZEAL artwork and music are not part of this repository.

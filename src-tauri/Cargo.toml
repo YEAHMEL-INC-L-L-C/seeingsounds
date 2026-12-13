@@ -2,6 +2,7 @@
 name = "seeing-sounds"
 version = "1.0.0"
 description = "Seeing Sounds desktop and iOS app"
+license = "AGPL-3.0-only"
 edition = "2024"
 rust-version = "1.90"
 
