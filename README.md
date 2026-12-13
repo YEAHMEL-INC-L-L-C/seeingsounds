@@ -9,7 +9,14 @@ Seeing Sounds started as a song by [YeahMel](https://yeahmel.com), produced by S
 ## Principles
 
 - **Math first.** Visuals are driven by measurements of the audio, and the numbers have to add up.
-- **No AI-generated audio or images.** Making and editing music belongs to the artist and their DAW. Artwork comes from the artist.
+- **AI generation only with strict guardrails.** AI-generated audio or images are allowed only under these rules:
+  - **Off by default.** The artist turns it on for each project.
+  - **Labeled.** Anything AI-made is marked in the app and in the metadata of exported files.
+  - **Approved.** Nothing AI-made is used or exported until the artist approves it.
+  - **Separate from the math.** AI never changes the measurements. Beat grids, durations, pitch and energy always come from the deterministic engines.
+  - **Rights respected.** No cloning or imitating real people's voices or likenesses, and no inputs the artist doesn't have the rights to use.
+
+  Mixing and editing still belong to the artist and their DAW.
 - **The artist decides.** The software measures and suggests. Creative judgment stays human.
 
 The full product definition is in [PROJECT_RECORD.md](PROJECT_RECORD.md).

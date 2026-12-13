@@ -1,12 +1,12 @@
 # Seeing Sounds — Project Record
-**Founder:** Melvin Gregory King (YeahMel) | **Last Updated:** Nov 23, 2026
+**Founder:** Melvin Gregory King (YeahMel) | **Last Updated:** Dec 13, 2026
 
 ## Product Vision
 An interactive, ethical music-to-visual analysis and design studio ("CapCut-style control tuned for musicians, driven by verified music math"). Helps independent artists inspect the mathematical and cognitive structure of their tracks and map sound to customizable visual elements (color, motion, typography) while keeping 100% of audio creation, editing, and visual judgment in human hands.
 
 ## Confirmed Requirements
-- Zero AI audio generation, voice alteration, or audio editing (belongs strictly to DAWs).
-- Zero AI image generation; visuals are driven by deterministic audio math + human-editable rules.
+- AI audio or image generation is allowed only with strict guardrails: off by default and turned on per project by the artist; labeled in the app and in export metadata; used only after the artist approves it; never allowed to change the measurements; no cloning or imitating real people's voices or likenesses, and no inputs the artist lacks the rights to. Mixing and editing stay in the artist's DAW.
+- Visuals are driven by deterministic audio math + human-editable rules by default.
 - Mathematical accuracy first: all beat grids, durations, and energy/pitch numbers must add up.
 - Cognitive & music-theoretic grounding (GTTM phrasing, Implication-Realization tension/release, semiotic segmentation, modular pitch math).
 - Gemini API (`gemini-3.8-flash` via `google-genai` SDK) acts as core reasoning/structuring engine, isolated behind `ai_provider.py`.
