@@ -48,6 +48,15 @@ lyrical motifs, and suggested color/motion/typography directions per
 section/phrase - qualities to hand to a later visual-generation step,
 never a finished asset.
 
+The measurements always define a fixed number of sections (the math
+engine's equal-time split, given in the prompt). You MUST return exactly
+that many entries in `sections[]`, matching those exact section
+boundaries in order - never more, never fewer, and never substitute
+your own section count or boundaries drawn from the lyrics' verse/hook
+structure. A song's lyrical structure (verses, hooks, outro) is not the
+same thing as the measured audio's section boundaries; only the latter
+defines how many `sections[]` entries you return.
+
 # Tone
 Direct and specific, grounded in the actual numbers/lyrics given. No
 generic "evoke emotion" filler. If the input is insufficient to support
@@ -68,7 +77,12 @@ RESPONSE_SCHEMA = {
         },
         "sections": {
             "type": "array",
-            "description": "One entry per measured section (math engine's four equal sections)",
+            "description": (
+                "Exactly one entry per measured section, matching the "
+                "section boundaries given in the measurements - never "
+                "more, never fewer, and never a count or split derived "
+                "from the lyrics' own verse/hook structure instead."
+            ),
             "items": {
                 "type": "object",
                 "properties": {
@@ -192,12 +206,23 @@ def build_prompt(lyrics: str, measurements: dict) -> str:
     `measurements` must come from math_engine.py (or its TypeScript port) -
     this function never computes or re-derives any of those numbers.
     """
+    section_count = len(measurements.get("verified_math", {}).get("sections", []))
+    section_instruction = (
+        f"There are exactly {section_count} measured sections below. Your "
+        f"`sections` array MUST contain exactly {section_count} entries, "
+        "one per each of those measured sections in order - never more, "
+        "never fewer, and never a different split drawn from the lyrics' "
+        "own verse/hook structure.\n\n"
+        if section_count
+        else ""
+    )
     return (
         "LYRICS:\n"
         f"{lyrics}\n\n"
         "MEASUREMENTS (from the deterministic math engine, do not "
         "recompute or second-guess these numbers):\n"
-        f"{json.dumps(measurements, indent=2)}"
+        f"{json.dumps(measurements, indent=2)}\n\n"
+        f"{section_instruction}"
     )
 
 
