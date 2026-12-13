@@ -126,4 +126,8 @@ Ideas and feedback are welcome. Open an issue to share a suggestion or report a 
 
 ## License
 
-No license has been chosen yet, so all rights are reserved. The ZEAL artwork and music are not part of this repository.
+Copyright (C) 2026 Melvin Gregory King (YeahMel).
+
+The code in this repository is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). You can use, study, change and share it. If you distribute a changed version, or run one as a service that other people use over a network, you have to make your source code available to them under the same license.
+
+The license covers the code only. The names "Seeing Sounds", "YeahMel" and "ZEAL", the logos, and all artwork and music are not licensed under the AGPL, and all rights to them are reserved. The ZEAL artwork and music are not part of this repository.
