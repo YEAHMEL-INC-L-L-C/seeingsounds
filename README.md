@@ -9,13 +9,13 @@ Seeing Sounds started as a song by [YeahMel](https://yeahmel.com), produced by S
 ## Principles
 
 - **Math first.** Visuals are driven by measurements of the audio, and the numbers have to add up.
-- **Pure creativity, fueled by an ultra learning machine.** Generative AI for images and video is welcome. Describing the visual you want, in as much detail as you like, is a creative act, not a shortcut. AI visuals follow these guardrails:
+- **Pure creativity, fueled by an ultra learning machine.** Generative AI for images, video and audio is welcome. Describing what you want, in as much detail as you like, is a creative act, not a shortcut. AI generation follows these guardrails:
   - **Off by default.** The artist turns it on for each project.
   - **Labeled.** Anything AI-made is marked in the app and in the metadata of exported files.
   - **Approved.** Nothing AI-made is used or exported until the artist approves it.
   - **Separate from the math.** AI never changes the measurements. Beat grids, durations, pitch and energy always come from the deterministic engines.
   - **Rights respected.** No cloning or imitating real people's voices or likenesses, and no inputs the artist doesn't have the rights to use.
-- **Your words and your voice stay yours.** Seeing Sounds never writes your lyrics word for word, never changes your voice to sound like someone else, and never makes songs or audio. It can give quick ideas: schemes, wordplay, timing, emphasis, conviction and enunciation. Mixing and editing still belong to the artist and their DAW.
+- **Your words and your voice stay yours.** Seeing Sounds never writes your lyrics word for word and never changes your voice to sound like someone else. It can give quick ideas: schemes, wordplay, timing, emphasis, conviction and enunciation. Mixing and editing still belong to the artist and their DAW.
 - **Creative focus first.** Before any suggestion, Seeing Sounds shows Mel's reminder in a yellow note: although these features are always available, Mel believes in pushing through any writer's block with pure creative focus.
 - **The artist decides.** You have the final say on what you write, record, produce and release.
 
