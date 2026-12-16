@@ -5,7 +5,7 @@ Every movement comes from deterministic audio math (FFT band energy, spectral fl
 and damped springs driven by kick and snare impulses). No AI generation is involved,
 and the same inputs always produce the same video.
 
-Needs: Python 3, numpy, opencv-python, Pillow, and ffmpeg on the PATH.
+Needs: Python 3.11+, numpy, opencv-python, Pillow, and ffmpeg on the PATH.
 Artwork and audio are not part of this repository. See visualizer/README.md.
 
 Example:

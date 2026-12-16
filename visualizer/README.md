@@ -18,7 +18,7 @@ Kick and snare impulses feed damped springs, which give the bounce and settle.
 
 ## What you need
 
-- Python 3
+- Python 3.11 or newer
 - ffmpeg on your PATH
 - The Python packages in `visualizer/requirements.txt`
 - The artwork and audio, which are not in this repository
