@@ -15,6 +15,9 @@ Seeing Sounds started as a song by [YeahMel](https://yeahmel.com), produced by S
   - **Approved.** Nothing AI-made is used or exported until the artist approves it.
   - **Separate from the math.** AI never changes the measurements. Beat grids, durations, pitch and energy always come from the deterministic engines.
   - **Rights respected.** No cloning or imitating real people's voices or likenesses, and no inputs the artist doesn't have the rights to use.
+- **Stem splitting stays on your computer.** The desktop app can split a song into stems (vocals, drums, bass and more) with a local AI model. It follows the guardrails above, plus two more:
+  - **Local only.** The model runs on the artist's own computer. No audio is uploaded anywhere.
+  - **The original stays untouched.** Stems are new tracks next to the original, labeled as AI-split. The original file is never changed.
 - **Your words and your voice stay yours.** Seeing Sounds never writes your lyrics word for word and never changes your voice to sound like someone else. It can give quick ideas: schemes, wordplay, timing, emphasis, conviction and enunciation. Mixing and editing still belong to the artist and their DAW.
 - **Creative focus first.** Before any suggestion, Seeing Sounds shows Mel's reminder in a yellow note: although these features are always available, Mel believes in pushing through any writer's block with pure creative focus.
 - **The artist decides.** You have the final say on what you write, record, produce and release.
@@ -122,6 +125,7 @@ On Windows, activate the environment with `.venv\Scripts\activate`.
 - [ ] Mastering studio, Phase 2: reference matching and sliders
 - [ ] Editable rules that map sound to color, motion, and type
 - [ ] AI images and video from a description, in the Seeing Sounds look
+- [ ] Stem splitter in the desktop app, with a local AI model
 - [ ] First public demo
 
 ## About the creator
