@@ -1,3 +1,5 @@
-numpy
-opencv-python
-Pillow>=10.1
+# Lowest versions with the known security fixes Semgrep tracks; pip still
+# installs the newest release. Pillow 13 needs Python 3.11 or newer.
+numpy>=1.26
+opencv-python>=4.8.1.78
+Pillow>=13.0.0
