@@ -19,6 +19,17 @@ An interactive, ethical music-to-visual analysis and design studio ("CapCut-styl
 - Gemini API (`gemini-3.8-flash` via `google-genai` SDK) acts as core reasoning/structuring engine, isolated behind `ai_provider.py`.
 - Target V1 environment: Local web app running on 2017 Intel MacBook Pro; $300 Google Cloud Credits; beginner-friendly, step-by-step workflow.
 
+## Lyric Assistance (opt-in feature)
+- Scope: rhyme schemes, wordplay ideas, timing/emphasis/delivery/annunciation suggestions only. Never exact lyrics or verbatim completions — strictest line in the product.
+- Before any suggestion is shown, display a reminder in a **yellow box with red text**: the feature is always available, but Mel encourages pushing through writer's block with pure creative focus first.
+- Gate access behind a checkbox: "I agree to the Terms of Service and Privacy Policy" (links to an updated ToS/Privacy Policy covering this feature — not yet drafted; real legal copy needed, not placeholder text — see Open Items).
+- Final say on anything written, recorded, produced, or released stays with the human artist, always.
+
+## Open Items
+- [ ] Draft actual Terms of Service and Privacy Policy covering lyric assistance and AI-generated visuals (needs real legal drafting/review).
+- [ ] Design the yellow-box/red-text reminder + checkbox UI component for the Lyric Assistance feature.
+- [ ] Define how AI-generated visual direction is captured in the UI (prompt field per section/phrase, tied to the existing tension/energy/brightness data).
+
 ## Architecture Decisions
 - **Frontend:** React + TypeScript + Tailwind CSS (Vite), Web Audio API for decoding and playback, SVG for charts. Lives in `src/`.
 - **Backend:** Node + Express (`server.ts`) running the TypeScript port of the math engine (`src/engine/`). Deterministic, CPU only, no cloud cost.
