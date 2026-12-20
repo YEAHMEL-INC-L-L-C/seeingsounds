@@ -1,0 +1,51 @@
+# ── Builds ────────────────────────────────────────────────
+build/
+cmake-build-*/
+out/
+*.o
+*.a
+
+# ── OS + editor droppings ────────────────────────────────
+.DS_Store
+._*
+*.swp
+*.swo
+*.swx
+*~
+*.bak
+*.orig
+4913
+.vscode/
+.idea/
+
+# ── Music stays OFF GitHub ───────────────────────────────
+# Code is AGPL and can be public someday; songs, beats, stems,
+# lyrics and renders never go in the repo. Keep them on your drive.
+*.wav
+*.wave
+*.aif
+*.aiff
+*.aifc
+*.caf
+*.mp3
+*.m4a
+*.aac
+*.flac
+*.ogg
+*.opus
+*.mid
+*.midi
+*.mp4
+*.mov
+*.m4v
+*.webm
+*.mkv
+*.srt
+*.lrc
+*.vtt
+# Folders people tend to drop media into
+stems/
+bounces/
+renders/
+recordings/
+takes/

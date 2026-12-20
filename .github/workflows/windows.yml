@@ -1,0 +1,69 @@
+name: Windows build
+
+on:
+  push:
+    branches: [desktop-app]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get JUCE 9.0.7
+        run: git clone --depth 1 --branch 9.0.7 https://github.com/juce-framework/JUCE.git external/JUCE
+
+      - name: Get WebView2
+        shell: pwsh
+        run: |
+          $dir = "$env:USERPROFILE\AppData\Local\PackageManagement\NuGet\Packages"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          nuget install Microsoft.Web.WebView2 -Version 1.0.2903.40 -OutputDirectory $dir -NonInteractive
+
+      - name: Build
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+          cmake --build build --config Release --target SeeingSounds SeeingSoundsEngineTests --parallel
+
+      - name: Engine checks
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter *.exe | Where-Object { $_.FullName -like '*SeeingSoundsEngineTests_artefacts*Release*' } | Select-Object -First 1
+          & $exe.FullName
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Self test (opens the real window)
+        shell: pwsh
+        env:
+          SEEING_SOUNDS_UI: built   # use the screen built into the app, as on any other PC
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "Seeing Sounds.exe" | Select-Object -First 1
+          New-Item -ItemType Directory -Force selftest | Out-Null
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList "--self-test","report.json" -WorkingDirectory selftest -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host "timed out"; exit 1 }
+          Get-Content selftest\report.json
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "Seeing Sounds.exe" | Select-Object -First 1
+          New-Item -ItemType Directory -Force "out\Seeing Sounds" | Out-Null
+          Copy-Item $exe.FullName "out\Seeing Sounds\"
+          Copy-Item "packaging\READ ME FIRST.txt" "out\Seeing Sounds\"
+          Copy-Item LICENSE "out\Seeing Sounds\LICENSE.txt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Seeing-Sounds-Windows
+          path: out
+          retention-days: 90
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: self-test-report
+          path: selftest
+          if-no-files-found: ignore

@@ -1,0 +1,27 @@
+SEEING SOUNDS for Windows
+Made by YeahMel. Hear it in Transcend. See it in Infinity.
+
+OPEN IT
+1. Right-click the zip, choose "Extract All", and keep the folder somewhere like Documents.
+2. Double-click "Seeing Sounds.exe".
+3. The first time, Windows may say "Windows protected your PC".
+   Click "More info", then "Run anyway". It only asks once.
+   (It asks because the app isn't signed, not because something is wrong.)
+4. Right-click it on the taskbar and choose "Pin to taskbar".
+
+FIRST THREE THINGS TO TRY
+- Press Space. Click steps in the Rack (bottom panel) to make a beat.
+- Press R to record your voice. Allow the microphone when Windows asks.
+  If nothing records: Settings > Privacy > Microphone, and turn on
+  "Let desktop apps access your microphone".
+- File > Export WAV to save your song as an audio file.
+
+GOOD TO KNOW
+- Options > Audio settings picks your speakers, headphones or microphone.
+- Use headphones when you record, so the beat doesn't get into the mic.
+- Your songs: File > Save. Your recordings: Music\Seeing Sounds\Recordings.
+- Got your own VST3 plugins? Options > Scan VST3 plugins.
+- If something breaks, click "Log" at the bottom left and send a photo of it to Mel.
+
+The code is free software under the GNU AGPL (see LICENSE.txt).
+Source: https://github.com/YEAHMEL-INC-L-L-C/seeingsounds/tree/desktop-app

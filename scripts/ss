@@ -1,0 +1,224 @@
+#!/usr/bin/env bash
+# ss: Seeing Sounds from the terminal (Linux + macOS).
+#
+#   scripts/ss build [app|host|all]   Release build with CMake + Ninja (default: app)
+#   scripts/ss run   [app|host] [-l]  run it (the app live-reloads ui/ on every save);
+#                                     -l = low-latency audio for beats (Linux)
+#   scripts/ss play [-l] FILE...      play audio files through the native engine
+#   scripts/ss render FILE... -o OUT  mix audio files into a 24-bit WAV (no sound card)
+#   scripts/ss analyse FILE...        loudness (LUFS), range and true peak of the mix
+#   scripts/ss test            build and run the engine's headless tests
+#   scripts/ss plugins [--load] [--only NAME] [--seconds S]
+#                              what the app's engine can host; --load test-loads each
+#   scripts/ss ui              ui/ in a normal browser on :3000, with live reload
+#   scripts/ss lv2             LV2 plug-ins installed on this machine (lv2ls)
+#   scripts/ss lv2-install     install the free LV2 starter pack (Linux, sudo)
+#   scripts/ss doctor          check tools and libraries
+#
+# Settings (env vars):  SS_JOBS=2  SS_CONFIG=Release  SS_QUANTUM=128  SS_RATE=48000
+#                       SEEING_SOUNDS_LIVE=0 turns off live reload in the app
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CONFIG="${SS_CONFIG:-Release}"
+JOBS="${SS_JOBS:-2}"
+RATE="${SS_RATE:-48000}"
+LOW_QUANTUM="${SS_QUANTUM:-128}"
+APP_BUILD="$ROOT/build/seeing-sounds"
+HOST_BUILD="$ROOT/build/plugin-host"
+
+case "$(uname -s)" in
+  Linux)  OS=linux ;;
+  Darwin) OS=mac ;;
+  *) echo "ss: unsupported system $(uname -s)" >&2; exit 1 ;;
+esac
+
+say()  { printf '\033[1;35m[ss]\033[0m %s\n' "$*"; }
+die()  { printf '\033[1;31m[ss]\033[0m %s\n' "$*" >&2; exit 1; }
+need() { command -v "$1" >/dev/null 2>&1 || die "missing '$1'. $2"; }
+
+# Free LV2 plug-ins in Ubuntu 24.04 / Linux Mint 22 (checked Dec 2026).
+LV2_PACKAGES=(
+  lilv-utils            # lv2ls / lv2info: list what's installed
+  avldrums.lv2          # acoustic drum kit (sampled), MIDI in
+  geonkick              # percussion synth: kicks, snares, hats
+  zynaddsubfx-lv2       # deep synth
+  calf-plugins          # monosynth, organ, compressors, EQs, delays
+  lsp-plugins-lv2       # pro EQ, compressors, limiters, sampler
+  x42-plugins           # meters, EQ, limiter, MIDI tools
+  zam-plugins           # mastering comp, EQ, saturation
+  dragonfly-reverb-lv2  # rooms, halls, plates
+  mda-lv2               # classic synths + effects
+  swh-lv2               # odd and useful effects
+  eq10q                 # parametric EQ
+)
+
+configure_app() {
+  [ -f "$ROOT/CMakeLists.txt" ] || die "no CMakeLists.txt in $ROOT. Is the project here yet?"
+  cmake -S "$ROOT" -B "$APP_BUILD" -G Ninja -DCMAKE_BUILD_TYPE="$CONFIG"
+}
+
+configure_host() {
+  [ -f "$ROOT/external/JUCE/CMakeLists.txt" ] || die "no external/JUCE. Is JUCE vendored here?"
+  # JUCE_JACK=1: JUCE ships with JACK off, and we want the host on PipeWire's JACK.
+  local jack=""
+  [ "$OS" = linux ] && jack="-DJUCE_JACK=1"
+  cmake -S "$ROOT/external/JUCE" -B "$HOST_BUILD" -G Ninja -DCMAKE_BUILD_TYPE="$CONFIG" -DJUCE_BUILD_EXTRAS=ON \
+        -DCMAKE_CXX_FLAGS="$jack" -DCMAKE_C_FLAGS="$jack"
+}
+
+build() {
+  need cmake "Install build tools first (see docs/LINUX.md step 2)."
+  need ninja "Install ninja-build."
+  local what="${1:-app}"
+  case "$what" in
+    app)  configure_app;  cmake --build "$APP_BUILD" -j "$JOBS" ;;
+    host) configure_host; cmake --build "$HOST_BUILD" --target AudioPluginHost -j "$JOBS" ;;
+    all)  build app; build host ;;
+    *) die "build what? app | host | all" ;;
+  esac
+}
+
+# Prints the path of the built executable for app|host|tests, or fails.
+binary() {
+  local what="$1" dir name
+  case "$what" in
+    app)   dir="$APP_BUILD/SeeingSounds_artefacts";            name="Seeing Sounds" ;;
+    tests) dir="$APP_BUILD/SeeingSoundsEngineTests_artefacts"; name="engine tests" ;;
+    host)  dir="$HOST_BUILD"; name="AudioPluginHost" ;;
+    *) die "run what? app | host" ;;
+  esac
+  local found
+  if [ "$OS" = mac ] && [ "$what" != tests ]; then
+    found="$(find "$dir" -path "*_artefacts/$CONFIG/*.app/Contents/MacOS/*" -type f -perm -u+x 2>/dev/null | head -n1 || true)"
+  else
+    found="$(find "$dir" -path "*_artefacts/$CONFIG/*" -type f -perm -u+x ! -name '*.so' 2>/dev/null | grep -v '\.app/' | head -n1 || true)"
+  fi
+  local fix="scripts/ss build $what"
+  [ "$what" = tests ] && fix="scripts/ss test"
+  [ -n "$found" ] || die "no $name build in $dir. Run: $fix"
+  printf '%s\n' "$found"
+}
+
+# Runs a command through PipeWire's JACK on Linux; low=1 asks for a small buffer.
+with_audio() {
+  local low="$1"; shift
+  if [ "$OS" = linux ]; then
+    need pw-jack "Install it: sudo apt install pipewire-jack"
+    if [ "$low" = 1 ]; then
+      say "low latency: $LOW_QUANTUM frames @ $RATE Hz (~$(awk "BEGIN{printf \"%.1f\", $LOW_QUANTUM*1000/$RATE}") ms per buffer)"
+      PIPEWIRE_QUANTUM="$LOW_QUANTUM/$RATE" exec pw-jack "$@"
+    fi
+    exec pw-jack "$@"
+  fi
+  exec "$@"
+}
+
+run() {
+  local what="app" low=0
+  for arg in "$@"; do
+    case "$arg" in
+      -l|--low-latency) low=1 ;;
+      app|host) what="$arg" ;;
+      *) die "unknown option '$arg'" ;;
+    esac
+  done
+  with_audio "$low" "$(binary "$what")"
+}
+
+play() {
+  local low=0 files=()
+  for arg in "$@"; do
+    case "$arg" in
+      -l|--low-latency) low=1 ;;
+      *) files+=("$arg") ;;
+    esac
+  done
+  [ "${#files[@]}" -gt 0 ] || die "play what? scripts/ss play [-l] FILE..."
+  with_audio "$low" "$(binary app)" --play "${files[@]}"
+}
+
+render() {
+  local out="" files=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -o|--out) out="${2:-}"; shift ;;
+      *) files+=("$1") ;;
+    esac
+    shift
+  done
+  [ -n "$out" ] && [ "${#files[@]}" -gt 0 ] || die "usage: scripts/ss render FILE... -o OUT.wav"
+  "$(binary app)" --render "${files[@]}" --out "$out" 2>/dev/null
+}
+
+analyse() {
+  [ $# -gt 0 ] || die "analyse what? scripts/ss analyse FILE...   (or: scripts/ss analyse --demo)"
+  "$(binary app)" --analyse "$@" 2>/dev/null
+}
+
+run_tests() {
+  need cmake "Install build tools first (see docs/LINUX.md step 2)."
+  configure_app
+  cmake --build "$APP_BUILD" --target SeeingSoundsEngineTests -j "$JOBS"
+  "$(binary tests)"
+}
+
+plugins() {
+  local exe; exe="$(binary app)"
+  # The scan prints lilv warnings about plug-ins listed twice; they're harmless.
+  "$exe" --list-plugins "$@" 2>/dev/null
+}
+
+lv2() {
+  need lv2ls "Install it: sudo apt install lilv-utils"
+  local list; list="$(lv2ls -n 2>/dev/null | sort -f || true)"
+  [ -n "$list" ] || die "no LV2 plug-ins found. Run: scripts/ss lv2-install"
+  printf '%s\n' "$list"
+  say "$(printf '%s\n' "$list" | wc -l | tr -d ' ') LV2 plug-ins installed"
+}
+
+lv2_install() {
+  [ "$OS" = linux ] || die "lv2-install is for Linux. On macOS, download plug-ins from each maker."
+  say "sudo apt install ${LV2_PACKAGES[*]}"
+  sudo apt install -y "${LV2_PACKAGES[@]}"
+}
+
+doctor() {
+  local ok=1
+  check() {  # $1 = command, $2 = "noversion" to skip asking it for --version
+    if ! command -v "$1" >/dev/null 2>&1; then printf '  MISSING %s\n' "$1"; ok=0; return; fi
+    if [ "${2:-}" = noversion ]; then printf '  ok   %-10s %s\n' "$1" "$(command -v "$1")"
+    else printf '  ok   %-10s %s\n' "$1" "$("$1" --version 2>&1 | head -n1)"; fi
+  }
+  say "tools"
+  check cmake; check ninja; check git; check python3
+  if [ "$OS" = linux ]; then
+    check c++; check pkg-config; check pw-jack noversion; check lv2ls noversion
+    say "libraries"
+    for pc in webkit2gtk-4.1 alsa jack freetype2 fontconfig x11 glu; do
+      if pkg-config --exists "$pc"; then printf '  ok   %-14s %s\n' "$pc" "$(pkg-config --modversion "$pc")"; else printf '  MISSING %s\n' "$pc"; ok=0; fi
+    done
+    say "audio"
+    pactl info 2>/dev/null | grep -E 'Server Name|Default Sample' | sed 's/^/  /' || true
+  else
+    check clang
+  fi
+  [ "$ok" = 1 ] && say "all good" || die "something is missing (see docs/LINUX.md step 2)"
+}
+
+cmd="${1:-help}"; shift || true
+case "$cmd" in
+  ui)          need python3 "Install python3."; exec python3 "$ROOT/scripts/ui-live.py" "$@" ;;
+  build)       build "$@" ;;
+  run)         run "$@" ;;
+  plugins)     plugins "$@" ;;
+  play)        play "$@" ;;
+  render)      render "$@" ;;
+  test)        run_tests ;;
+  analyse|analyze) analyse "$@" ;;
+  lv2)         lv2 ;;
+  lv2-install) lv2_install ;;
+  doctor)      doctor ;;
+  help|-h|--help) sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
+  *) die "unknown command '$cmd' (try: scripts/ss help)" ;;
+esac

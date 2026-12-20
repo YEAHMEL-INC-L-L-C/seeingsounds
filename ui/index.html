@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="infinity.js"></script>
+<script src="timeline.js"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Seeing Sounds Transcend</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1><span class="word">Seeing Sounds</span> <em>Transcend</em></h1>
+  <nav id="menus" aria-label="Menus"></nav>
+  <div class="file"><span id="busy" hidden></span><b id="songName"></b><span id="load" class="dim" title="How hard the audio engine is working"></span></div>
+</header>
+
+<div class="bar">
+  <div class="adds">
+    <button class="pill" id="addTrack">+ Track</button>
+    <button class="pill" id="addInst">+ Instrument</button>
+    <button class="pill" id="addFx">+ Plugin</button>
+    <button class="pill" id="addAudio">+ Audio file</button>
+  </div>
+  <div class="transport">
+    <span class="seg" role="group" aria-label="What plays"><button id="modePat" title="Play the pattern you're editing (L)">Pattern</button><button id="modeSong" title="Play the whole song (L)">Song</button></span>
+    <button id="toStart" class="icon" aria-label="Go to start" title="Go to start (Home)"><svg viewBox="0 0 16 16"><path d="M3 3h2v10H3zM13 3v10L6 8z"/></svg></button>
+    <button id="play" class="play" aria-label="Play" title="Play or stop (Space)"><svg viewBox="0 0 16 16"><path id="playIcon" d="M4 2.5v11l9-5.500z"/></svg></button>
+    <button id="rec" class="rec" aria-label="Record" title="Record (R)"><i></i></button>
+    <output id="clock" aria-label="Position">0:00.0</output>
+    <output id="barsBeats" aria-label="Bar and beat">1.1</output>
+    <label class="bpm" title="Tempo. Drag up or down, or type."><input id="bpm" type="number" min="20" max="400" step="0.1" aria-label="Tempo in beats per minute"><span>BPM</span></label>
+    <button id="metro" class="opt" aria-pressed="false" title="Metronome">Click</button>
+    <button id="count" class="opt" aria-pressed="true" title="One bar of clicks before recording starts">Count-in</button>
+    <button id="loop" class="opt" aria-pressed="false" title="Loop. Shift-drag the ruler to choose the part.">Loop</button>
+  </div>
+  <div class="panels" role="group" aria-label="Panels">
+    <button id="undo" class="icon" aria-label="Undo" title="Undo"><svg viewBox="0 0 16 16"><path d="M6 3 2 7l4 4V8.500h4a2 2 0 0 1 0 4H7v1.500h3a3.500 3.500 0 0 0 0-7H6z"/></svg></button>
+    <button id="redo" class="icon" aria-label="Redo" title="Redo"><svg viewBox="0 0 16 16"><path d="m10 3 4 4-4 4V8.500H6a2 2 0 0 0 0 4h3v1.500H6a3.500 3.500 0 0 1 0-7h4z"/></svg></button>
+    <span class="seg" id="tabs"><button data-p="rack" title="Channel rack (F6)">Rack</button><button data-p="roll" title="Piano roll (F7)">Piano roll</button><button data-p="mixer" title="Mixer (F9)">Mixer</button><button data-p="meters" title="Spectrogram and loudness">Meters</button></span>
+  </div>
+</div>
+
+<main>
+  <section class="horizon" aria-label="Spectrum">
+    <canvas id="spectrum"></canvas>
+  </section>
+  <section class="field" aria-label="Stereo field">
+    <canvas id="scope"></canvas>
+    <div class="corr"><span>−1</span><div class="track"><i id="corrDot"></i></div><span>+1</span></div>
+  </section>
+
+  <section class="playlist" id="playlist" aria-label="Playlist">
+    <div class="ptools">
+      <span class="seg" id="tools" role="group" aria-label="Tool"></span>
+      <label class="snap">Snap <select id="snap"><option value="bar">Bar</option><option value="beat">Beat</option><option value="half">1/2 beat</option><option value="step">Step</option><option value="off">Off</option></select></label>
+      <label class="snap">Pattern <select id="patSel"></select></label>
+      <button id="patAdd" class="icon" aria-label="New pattern" title="New pattern (F4)"><svg viewBox="0 0 16 16"><path d="M7 3h2v4h4v2H9v4H7V9H3V7h4z"/></svg></button>
+      <span class="grow"></span>
+      <button id="zoomOut" class="icon" aria-label="Zoom out"><svg viewBox="0 0 16 16"><path d="M3 7h10v2H3z"/></svg></button>
+      <button id="zoomIn" class="icon" aria-label="Zoom in"><svg viewBox="0 0 16 16"><path d="M7 3h2v4h4v2H9v4H7V9H3V7h4z"/></svg></button>
+      <button id="zoomFit" class="text">Fit</button>
+    </div>
+    <div class="pheads" id="pheads"></div>
+    <div class="pstage"><canvas id="plist" tabindex="0" aria-label="Song timeline"></canvas></div>
+  </section>
+
+  <section class="panel" id="panel">
+    <div class="grab" id="grab" title="Drag to resize"></div>
+    <div class="pane" data-p="rack" id="rack" hidden></div>
+    <div class="pane" data-p="roll" id="roll" hidden></div>
+    <div class="pane" data-p="mixer" id="mixer" hidden></div>
+    <div class="pane meters" data-p="meters" hidden>
+      <div class="lab"></div><canvas id="ruler"></canvas>
+      <div class="lab"><b>Spectrogram</b><small>20 Hz to 20 kHz</small></div><canvas id="spectro"></canvas>
+      <div class="lab"><b>Loudness</b><small>Short term, LUFS</small></div><canvas id="loud"></canvas>
+      <div id="playhead"></div>
+    </div>
+  </section>
+
+  <aside class="master" aria-label="Master">
+    <h2>Master</h2>
+    <div class="lufs"><strong id="lufsI">–</strong><span id="lufsCap">LUFS integrated</span></div>
+    <button id="measure" class="opt" hidden>Measure song</button>
+    <dl>
+      <div><dt>Momentary</dt><dd id="lufsM">–</dd></div>
+      <div><dt>Short term</dt><dd id="lufsS">–</dd></div>
+      <div><dt>Range</dt><dd id="lra">–</dd></div>
+      <div><dt>True peak</dt><dd id="tp">–</dd></div>
+    </dl>
+    <div class="strip"><input id="master" class="fader" type="range" min="-48" max="6" step="0.1" value="0" orient="vertical" aria-label="Master volume in decibels"><canvas id="meter"></canvas></div>
+    <span class="gainval" id="masterVal">0.0 dB</span>
+  </aside>
+</main>
+
+<footer>
+  <button id="logBtn" class="text" aria-expanded="false" aria-controls="log">Log</button>
+  <span id="status" role="status"></span>
+</footer>
+<pre id="log" hidden></pre>
+<div id="drop" hidden>Drop to add to your song</div>
+<div id="toast" role="alert" hidden></div>
+<div id="picker" hidden role="dialog" aria-label="Plugins"></div>
+<input id="file" type="file" accept="audio/*,.wav,.aif,.aiff,.flac,.mp3,.m4a" multiple hidden>
+
+<script src="engine-native.js"></script>
+<script src="engine.js"></script>
+<script src="song.js"></script>
+<script src="kit.js"></script>
+<script src="playlist.js"></script>
+<script src="rack.js"></script>
+<script src="studio.js"></script>
+<script src="mixer.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
