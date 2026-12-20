@@ -1,5 +1,7 @@
 #include "Plugins.h"
 
+#include <cstdlib>
+
 namespace seeing_sounds
 {
 namespace
@@ -34,7 +36,11 @@ PluginLibrary::PluginLibrary(juce::AudioPluginFormatManager& formatsIn, juce::Fi
     load();
 }
 
-PluginLibrary::~PluginLibrary() { stopThread(10000); }
+PluginLibrary::~PluginLibrary()
+{
+    stopThread(10000);
+    lister.removeAllJobs(true, 10000);
+}
 
 std::unique_ptr<juce::PluginDescription> PluginLibrary::find(const juce::String& identifier) const
 {
@@ -76,18 +82,41 @@ void PluginLibrary::save() const
     xml.writeTo(cache);
 }
 
-void PluginLibrary::listAudioUnits()
+// macOS lists Audio Units without loading them, but with hundreds installed it can still
+// take a while, so it happens off the main thread: the window stays responsive.
+void PluginLibrary::refresh()
+{
+    juce::WeakReference<PluginLibrary> self(this);
+    lister.addJob([self, &formats = formats]
+    {
+        juce::Array<juce::PluginDescription> found;
+        for (auto* format : formats.getFormats())
+            if (format->getName() == "AudioUnit")
+                for (const auto& id : format->searchPathsForPlugins({}, true, true))
+                {
+                    auto d = describeAudioUnit(*format, id);
+                    if (d.category == "Synths" || d.category == "Effects")
+                        found.add(std::move(d));
+                }
+        juce::MessageManager::callAsync([self, found]
+        {
+            if (auto* library = self.get())
+            {
+                library->audioUnits = found;
+                library->rebuild();
+                if (library->onChanged)
+                    library->onChanged();
+            }
+        });
+    });
+}
+
+void PluginLibrary::listAudioUnits() { rebuild(); }
+
+void PluginLibrary::rebuild()
 {
     all = scanned;
-    for (auto* format : formats.getFormats())
-        if (format->getName() == "AudioUnit")
-            for (const auto& id : format->searchPathsForPlugins({}, true, true))
-            {
-                auto d = describeAudioUnit(*format, id);
-                if (d.category == "Synths" || d.category == "Effects")
-                    all.add(std::move(d));
-            }
-
+    all.addArray(audioUnits);
     std::sort(all.begin(), all.end(), [](const auto& a, const auto& b)
     {
         const auto order = a.name.compareIgnoreCase(b.name);
@@ -234,13 +263,19 @@ void PluginLibrary::finish(juce::Array<juce::PluginDescription> found, juce::Str
         addOnce(scanned, d);
     everScanned = true;
     save();
-    listAudioUnits();
+    rebuild();
+    if (onScanned)
+        onScanned();
     if (onChanged)
         onChanged();
 }
 
 int PluginLibrary::runHelper(const juce::File& list, const juce::File& results, int first)
 {
+    // A plug-in that crashes here only takes this helper down, and the app skips it.
+    // Leave quietly, so macOS doesn't show a "Seeing Sounds quit unexpectedly" box for it.
+    juce::SystemStats::setApplicationCrashHandler([](void*) { std::_Exit(70); });
+
     juce::AudioPluginFormatManager manager;
     juce::addDefaultFormatsToManager(manager);
     juce::StringArray lines;

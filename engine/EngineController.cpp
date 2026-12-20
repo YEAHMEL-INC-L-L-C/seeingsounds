@@ -71,15 +71,19 @@ EngineController::EngineController()
         if (auto* controller = self.get())
             controller->emit("scan", object({ { "name", name }, { "done", done }, { "total", total } }));
     };
-    library.onChanged = [self]
+    library.onScanned = [self]
     {
         if (auto* controller = self.get())
         {
             controller->log("info", "Found " + juce::String(controller->library.getAll().size()) + " plug-ins");
             for (const auto& file : controller->library.getSkipped())
                 controller->log("warn", "Skipped " + juce::File(file).getFileName() + ": it crashed or hung while opening");
-            controller->emit("plugins", controller->getPluginsAsVar());
         }
+    };
+    library.onChanged = [self]
+    {
+        if (auto* controller = self.get())
+            controller->emit("plugins", controller->getPluginsAsVar());
     };
 }
 

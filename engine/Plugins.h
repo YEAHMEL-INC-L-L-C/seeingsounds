@@ -22,7 +22,7 @@ public:
     PluginLibrary(juce::AudioPluginFormatManager& formats, juce::File cacheFile);
     ~PluginLibrary() override;
 
-    void refresh() { listAudioUnits(); }   // once the formats are registered
+    void refresh();   // lists Audio Units in the background, once the formats are registered
     const juce::Array<juce::PluginDescription>& getAll() const noexcept { return all; }
     juce::StringArray getSkipped() const { return skipped; }
     bool hasScanned() const noexcept { return everScanned; }
@@ -34,7 +34,8 @@ public:
 
     // On the message thread. progress(name, done, total) as it goes, then changed().
     std::function<void(const juce::String& name, int done, int total)> onProgress;
-    std::function<void()> onChanged;
+    std::function<void()> onChanged;   // the list changed
+    std::function<void()> onScanned;   // a scan finished
 
     // The helper's side: --scan-plugins <list> <results> <first>
     static int runHelper(const juce::File& list, const juce::File& results, int first);
@@ -44,13 +45,15 @@ private:
 
     void run() override;
     void listAudioUnits();
+    void rebuild();
     void load();
     void save() const;
     void finish(juce::Array<juce::PluginDescription> found, juce::StringArray failed);
 
     juce::AudioPluginFormatManager& formats;
     juce::File cache;
-    juce::Array<juce::PluginDescription> all, scanned;
+    juce::Array<juce::PluginDescription> all, scanned, audioUnits;
+    juce::ThreadPool lister{ juce::ThreadPoolOptions{}.withThreadName("SS AU list").withNumberOfThreads(1) };
     juce::StringArray skipped, seenFiles;
     bool everScanned = false;
     std::vector<Item> work;
