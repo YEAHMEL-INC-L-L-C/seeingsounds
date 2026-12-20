@@ -226,7 +226,7 @@ void spectrogram(const juce::AudioBuffer<float>& mix, double fs, MixAnalysis& re
     std::vector<double> window(N);
     for (auto i = 0; i < N; ++i)
         window[static_cast<size_t>(i)] = 0.5 - 0.5 * std::cos(2.0 * pi * i / N);
-    auto edge = [fs](int r) { return 20.0 * std::pow(1000.0, static_cast<double>(r) / H) * N / fs; };
+    auto edge = [&](int r) { return 20.0 * std::pow(1000.0, static_cast<double>(r) / H) * N / fs; };
 
     std::vector<double> re(N), im(N);
     for (auto c = 0; c < W; ++c)

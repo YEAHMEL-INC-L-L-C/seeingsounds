@@ -10,7 +10,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Get JUCE 9.0.7
         run: git clone --depth 1 --branch 9.0.7 https://github.com/juce-framework/JUCE.git external/JUCE
@@ -55,13 +55,13 @@ jobs:
           Copy-Item "packaging\READ ME FIRST.txt" "out\Seeing Sounds\"
           Copy-Item LICENSE "out\Seeing Sounds\LICENSE.txt"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: Seeing-Sounds-Windows
           path: out
           retention-days: 90
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: self-test-report

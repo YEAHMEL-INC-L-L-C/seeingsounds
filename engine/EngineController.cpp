@@ -1026,10 +1026,11 @@ void EngineController::withMix(const juce::String& why, std::function<void(Mix)>
     }
 
     juce::WeakReference<EngineController> self(this);
-    renderer.addJob([self, this, plugins, why, started = edit]
+    const auto started = edit;
+    renderer.addJob([self, this, plugins, why, started]
     {
         auto told = juce::Time::getMillisecondCounter();
-        auto progress = [&](double done)
+        const std::function<bool(double)> progress = [self, this, why, &told](double done)
         {
             if (closing)
                 return false;
