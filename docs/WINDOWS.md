@@ -18,3 +18,11 @@ Differences from the Mac:
 - Not code-signed, so Windows warns the first time it opens.
 - Settings, sessions and plug-in lists: `%APPDATA%\Seeing Sounds`.
   Recordings: `Music\Seeing Sounds\Recordings`.
+
+## Publishing a new version
+
+1. On GitHub, open **Actions**, then **Windows build**, then **Run workflow**.
+2. Pick the `desktop-app` branch and type a version number, such as `0.1.1`.
+3. Press **Run workflow**. After about 20 minutes, a release named `v0.1.1` appears under **Releases** with the zip attached, but only if the build, the engine checks and the self test all passed.
+
+Send that release's link. Leave the version empty for a test build with no release.

@@ -4,6 +4,14 @@ on:
   push:
     branches: [desktop-app]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "To publish a download page, type a version number (for example 0.1.1). Leave empty for a test build only."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
 
 jobs:
   windows:
@@ -60,6 +68,30 @@ jobs:
           name: Seeing-Sounds-Windows
           path: out
           retention-days: 90
+
+      - name: Publish the download page
+        if: ${{ inputs.version != '' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          Compress-Archive -Path "out\Seeing Sounds" -DestinationPath "Seeing-Sounds-Windows.zip"
+          $notes = @"
+          **Seeing Sounds $env:VERSION for Windows**
+
+          1. Download **Seeing-Sounds-Windows.zip** below.
+          2. Right-click it, choose **Extract All**, and open the folder.
+          3. Double-click **Seeing Sounds.exe**. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. The app isn't signed yet, so Windows shows this warning.
+
+          Read ``READ ME FIRST.txt`` in the folder for recording, plugins and where your sessions are saved.
+
+          Built from commit $env:GITHUB_SHA. It passed the engine checks and a full self test on Windows.
+
+          Seeing Sounds is free software under the AGPL. The source code is on this repo's ``desktop-app`` branch.
+          "@
+          $notes | Out-File -Encoding utf8 notes.md
+          gh release create "v$env:VERSION" "Seeing-Sounds-Windows.zip" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Seeing Sounds $env:VERSION (Windows)" --notes-file notes.md --prerelease
 
       - uses: actions/upload-artifact@v5
         if: always()
