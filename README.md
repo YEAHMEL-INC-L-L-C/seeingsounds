@@ -10,6 +10,7 @@ Source for the **Seeing Sounds** desktop app, built with JUCE. It runs on macOS,
 ## Quick start (terminal)
 
 ```bash
+scripts/ss setup       # first time on Linux: tools, LV2 plug-ins, build
 scripts/ss doctor      # check tools
 scripts/ss build       # Release build
 scripts/ss run         # the app (live-reloads ui/ on every save)

@@ -224,6 +224,10 @@
   }
   let recordOffset = 0;
 
+  let previewing = null, previewId = 0;
+  const picked = new Map();                 // folders chosen for the sound browser: "/name" -> Map(path inside -> File)
+  const fileAt = path => { for (const [root, files] of picked) if (path.startsWith(root + '/') && files.has(path.slice(root.length + 1))) return files.get(path.slice(root.length + 1)); throw new Error('That sound is gone.'); };
+
   const engine = window.engine = {
     native: false, bins: an[0].frequencyBinCount, lastAnalysis: null, log, loading: 0, rendering: false, racks: {}, plugins: { list: [], scanned: true, scanning: false }, device: {},
     on(n, f) { (handlers[n] = handlers[n] || []).push(f); },
@@ -264,6 +268,24 @@
       if (added.length) emit('imported', { purpose: purpose || 'tracks', sources: added });
     },
     async builtIn(name) { for (const s of sources.values()) if (s.builtIn === name) return s; return addSource(name[0].toUpperCase() + name.slice(1), drum(name), name); },
+    /* the sound browser. A page can't read your folders, so you pick one each time. */
+    async library() { return { kit: [['kick', 'Kick', 'Kicks'], ['snare', 'Snare', 'Snares'], ['clap', 'Clap', 'Claps'], ['hat', 'Hat', 'Hats']].map(([id, name, group]) => ({ id, name, group })), folders: [...picked.keys()].map(path => ({ path, name: path.slice(1) })) }; },
+    addSoundFolder() {
+      const i = Object.assign(document.createElement('input'), { type: 'file', webkitdirectory: true, multiple: true });
+      i.onchange = async () => { const files = [...i.files].filter(f => /\.(wav|wave|aiff?|flac|ogg|mp3|m4a)$/i.test(f.name)); if (!files.length) return log('error', 'No sounds in that folder.'); picked.set('/' + files[0].webkitRelativePath.split('/')[0], new Map(files.map(f => [f.webkitRelativePath.split('/').slice(1).join('/'), f]))); emit('library', await engine.library()); };
+      i.click();
+    },
+    async removeSoundFolder(path) { picked.delete(path); emit('library', await engine.library()); },
+    async listSounds(path) { return { path, files: [...(picked.get(path) || new Map()).keys()].sort(), more: false }; },
+    async previewSound(id) {
+      const mine = ++previewId; if (previewing) { previewing.stop(); previewing = null; } if (!id) return { seconds: 0 };
+      let b; try { b = id[0] === '/' ? await ctx.decodeAudioData(await fileAt(id).arrayBuffer()) : drum(id); } catch (e) { return { error: 'Could not read that sound.' }; }
+      if (mine !== previewId) return null; await ctx.resume();
+      previewing = ctx.createBufferSource(); previewing.buffer = b; previewing.connect(master); previewing.start();
+      const d = b.getChannelData(0), n = 160, step = d.length / n, peaks = new Float32Array(n * 2); for (let c = 0; c < n; c++) for (let i = Math.floor(c * step); i < (c + 1) * step && i < d.length; i++) { peaks[c * 2] = Math.min(peaks[c * 2], d[i]); peaks[c * 2 + 1] = Math.max(peaks[c * 2 + 1], d[i]); }
+      return { seconds: b.duration, peaks };
+    },
+    addSound(path, purpose) { return engine.addFiles([fileAt(path)], purpose); },
     loadDemo() { // original four-track loop, made in code
       const added = [], addTrack = (name, b) => added.push(addSource(name, b));
       const fs = ctx.sampleRate, beat = 60 / 90, len = Math.round(fs * beat * 32);

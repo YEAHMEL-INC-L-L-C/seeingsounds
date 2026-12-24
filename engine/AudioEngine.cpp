@@ -996,6 +996,8 @@ void AudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputChan
         }
     }
 
+    mixPreview(numSamples);
+
     const auto master = gainFromDb(masterDb.load());
     mixBuffer.applyGain(0, numSamples, master);
 
@@ -1019,6 +1021,48 @@ void AudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputChan
     const auto took = juce::Time::highResolutionTicksToSeconds(juce::Time::getHighResolutionTicks() - began);
     const auto share = static_cast<float>(took * sampleRate.load() / numSamples);
     load = share > load.load() ? share : load.load() * 0.98f + share * 0.02f;
+}
+
+void AudioEngine::preview(AudioPtr sound)
+{
+    const auto fadeLength = static_cast<int>(sampleRate.load() * 0.005);
+    AudioPtr dropped;   // freed here, after the lock, not on the audio thread
+    const juce::SpinLock::ScopedLockType hold(lock);
+    dropped = std::move(previews[1].sound);
+    previews[1] = std::move(previews[0]);
+    previews[1].fade = fadeLength;
+    previews[0] = { std::move(sound), 0, -1 };
+    previewing = previews[0].sound != nullptr;
+}
+
+void AudioEngine::mixPreview(int numSamples)
+{
+    const juce::SpinLock::ScopedLockType hold(lock);
+    const auto fadeLength = static_cast<float>(sampleRate.load() * 0.005);
+    for (auto& voice : previews)
+    {
+        if (voice.sound == nullptr || voice.fade == 0)
+            continue;
+        const auto length = voice.sound->getNumSamples();
+        auto count = juce::jmin(numSamples, length - voice.at);
+        if (voice.fade > 0)
+            count = juce::jmin(count, voice.fade);
+        if (count <= 0)
+            continue;
+        for (auto channel = 0; channel < 2; ++channel)
+        {
+            const auto* in = voice.sound->getReadPointer(juce::jmin(channel, voice.sound->getNumChannels() - 1), voice.at);
+            if (voice.fade > 0)
+                mixBuffer.addFromWithRamp(channel, 0, in, count, voice.fade / fadeLength, (voice.fade - count) / fadeLength);
+            else
+                mixBuffer.addFrom(channel, 0, in, count);
+        }
+        voice.at += count;
+        if (voice.fade > 0)
+            voice.fade -= count;
+    }
+    if (previews[0].sound == nullptr || previews[0].at >= previews[0].sound->getNumSamples())
+        previewing = false;
 }
 
 void AudioEngine::audioDeviceAboutToStart(juce::AudioIODevice* device)

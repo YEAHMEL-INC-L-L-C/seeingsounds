@@ -720,6 +720,70 @@ static void testSongs()
     }
 }
 
+void testKitAndPreview()
+{
+    std::cout << "drum kit and sound preview" << std::endl;
+
+    for (const auto& sound : soundKit())
+    {
+        const juce::String id(sound.id);
+        const auto drum = makeDrum(id, rate);
+        const auto length = drum.getNumSamples();
+        const auto peak = length > 0 ? drum.getMagnitude(0, length) : 0.0f;
+        expect(length > 0 && peak > 0.1f && peak <= 1.0f, id + " makes a sound without clipping (peak " + juce::String(peak, 3) + ")");
+        expect(length > 0 && std::abs(drum.getSample(0, length - 1)) < 0.01f, id + " ends quietly");
+        expect(maxDifference(drum, 0, 0, makeDrum(id, rate), 0, 0, length) == 0.0f, id + " is the same every time");
+
+        if (juce::String(sound.group) == "808s")
+        {
+            // Once the drop is over, count whole cycles to find the note.
+            auto first = -1.0, last = -1.0;
+            auto cycles = 0;
+            for (auto i = static_cast<int>(0.25 * rate); i < juce::jmin(length - 1, static_cast<int>(0.7 * rate)); ++i)
+                if (const auto a = drum.getSample(0, i), b = drum.getSample(0, i + 1); a < 0.0f && b >= 0.0f)
+                {
+                    last = i + a / (a - b);
+                    if (first < 0.0) first = last; else ++cycles;
+                }
+            const auto hz = cycles * rate / (last - first);
+            const auto cents = 1200.0 * std::log2(hz / 32.703196);
+            expect(std::abs(cents) < 5.0, id + " is tuned to C (" + juce::String(cents, 2) + " cents off)");
+        }
+    }
+    expect(makeDrum("nothing", rate).getNumSamples() == 0, "an unknown kit id gives nothing");
+
+    AudioEngine engine;
+    engine.prepare(rate, 256);
+    const auto one = noise(2, 1000, 71), two = noise(1, 5000, 72);
+    engine.preview(std::make_shared<juce::AudioBuffer<float>>(one));
+    expect(engine.isPreviewing(), "a preview starts");
+    auto out = runDevice(engine, 8, 256);
+    expect(maxDifference(out, 0, 0, one, 0, 0, 1000) == 0.0f && maxDifference(out, 1, 0, one, 1, 0, 1000) == 0.0f, "a preview plays while the song is stopped, untouched");
+    expect(out.getMagnitude(0, 1000, 1048) == 0.0f && !engine.isPreviewing(), "it plays once, then stops");
+    expect(engine.getPositionSamples() == 0 && !engine.isPlaying(), "a preview doesn't move the song");
+
+    const auto song = noise(2, 20000, 73);
+    engine.addTrack(AudioEngine::makeTrack("song", song, rate, rate));
+    engine.preview(std::make_shared<juce::AudioBuffer<float>>(two));
+    const auto mixdown = engine.renderMix();
+    expect(maxDifference(mixdown, 0, 0, song, 0, 0, 20000) == 0.0f, "a preview never gets into an export");
+
+    engine.play();
+    out = runDevice(engine, 4, 256);
+    auto both = song;
+    both.addFrom(0, 0, two, 0, 0, 5000);
+    expect(maxDifference(out, 0, 0, both, 0, 0, 1024) < 1e-6f, "it plays over the beat");
+
+    engine.preview(std::make_shared<juce::AudioBuffer<float>>(one));
+    out = runDevice(engine, 4, 256);
+    const auto fade = static_cast<int>(rate * 0.005);
+    auto after = song;
+    after.addFrom(0, 1024 + fade, one, 0, fade, 1000 - fade);
+    expect(maxDifference(out, 0, fade, after, 0, 1024 + fade, 1000 - fade) < 1e-6f, "the next sound replaces the last one within 5 ms");
+    engine.preview(nullptr);
+    expect(!engine.isPreviewing(), "a preview can be stopped");
+}
+
 int main()
 {
     juce::ScopedJuceInitialiser_GUI juce;   // message manager for the engine's callbacks
@@ -732,6 +796,7 @@ int main()
     testAnalysis();
     testDemo();
     testSongs();
+    testKitAndPreview();
 
     std::cout << checks << " checks, " << failures << " failed" << std::endl;
     return failures == 0 ? 0 : 1;

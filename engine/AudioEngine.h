@@ -210,6 +210,12 @@ public:
     juce::MidiMessageCollector& getLiveMidi() noexcept { return liveMidi; }
     void setLiveTrack(int id) noexcept { liveTrack.store(id); }
 
+    // Plays a sound once, over whatever is playing, to hear it before using it. A new one
+    // replaces the last; null stops it. It goes to the speakers and meters only, never
+    // into a render or export.
+    void preview(AudioPtr sound);
+    bool isPreviewing() const noexcept { return previewing.load(); }
+
     // ---- recording ----
     // Rolls from `from` after `countIn` samples of clicks, writing each track's recorder.
     void startRecording(juce::int64 from, juce::int64 countIn);
@@ -287,6 +293,7 @@ private:
     void setTrackList(TrackList newList);
     void resampleTracksForRate(double newRate);
     void pushScope(const juce::AudioBuffer<float>& block, int numSamples);
+    void mixPreview(int numSamples);
     std::unique_ptr<AudioEngine> clone() const;
     juce::AudioBuffer<float> renderSong(const std::function<bool(double)>& progress);
 
@@ -322,6 +329,11 @@ private:
     juce::MidiMessageCollector liveMidi;
     std::atomic<int> liveTrack{ 0 };
     PlayHead playHead;
+
+    // [0] is the sound being previewed, [1] the one before it, fading out so it can't click.
+    struct PreviewVoice { AudioPtr sound; int at = 0; int fade = -1; };   // fade: samples left, -1 = none
+    std::array<PreviewVoice, 2> previews;      // guarded by lock
+    std::atomic<bool> previewing{ false };
 
     juce::AbstractFifo liveNoteFifo{ 4096 };
     std::vector<LiveNote> liveNotes = std::vector<LiveNote>(4096);

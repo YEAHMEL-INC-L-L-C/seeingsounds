@@ -5,7 +5,7 @@
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fmt = v => v == null || !isFinite(v) ? '–' : (v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
   const clock = t => { t = Math.max(0, t); return Math.floor(t / 60) + ':' + ('0' + (Math.floor(t * 10) / 10 % 60).toFixed(1)).slice(-4); };
-  const prefs = { panel: 'rack', height: 290, horizon: true, countIn: true, offset: 0 };
+  const prefs = { panel: 'rack', height: 290, horizon: true, browser: true, countIn: true, offset: 0 };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem('ss-prefs') || 'null')); } catch (e) { /* no storage here */ }
   const keep = () => { try { localStorage.setItem('ss-prefs', JSON.stringify(prefs)); } catch (e) { /* no storage here */ } };
   let an = null, view = { a: 0, b: 1 }, sgCanvas = null, lastUi = 0, keysOn = false;
@@ -156,7 +156,8 @@
   }
   const drawMixSoon = () => requestAnimationFrame(() => { if (metersOpen()) { drawMix(); movePlayhead(); } });
   $('tabs').onclick = e => { if (e.target.dataset.p) show(e.target.dataset.p); };
-  const layout = () => { const m = document.querySelector('main'); m.style.setProperty('--ph', clamp(prefs.height, 150, Math.max(150, m.clientHeight - 170)) + 'px'); m.classList.toggle('nohz', !prefs.horizon); drawMixSoon(); wake(); };
+  const layout = () => { const m = document.querySelector('main'); m.style.setProperty('--ph', clamp(prefs.height, 150, Math.max(150, m.clientHeight - 170)) + 'px'); m.classList.toggle('nohz', !prefs.horizon); m.classList.toggle('browse', prefs.browser); $('browse').setAttribute('aria-pressed', prefs.browser); drawMixSoon(); wake(); };
+  const browse = () => { prefs.browser = !prefs.browser; keep(); layout(); if (!prefs.browser) engine.previewSound(''); }; $('browse').onclick = browse;
   $('grab').onpointerdown = e => { const y = e.clientY, h = $('panel').clientHeight; $('grab').setPointerCapture(e.pointerId); $('grab').onpointermove = m => { prefs.height = h + y - m.clientY; layout(); }; }; $('grab').onpointerup = () => { $('grab').onpointermove = null; keep(); };
 
   // Studio sits beside Transcend and Infinity in the view switch, and opens the piano roll.
@@ -171,8 +172,8 @@
     Edit: () => [{ label: 'Undo' + (S.canUndo ? ' ' + S.canUndo : ''), key: '⌘Z', off: !S.canUndo, run: undo }, { label: 'Redo' + (S.canRedo ? ' ' + S.canRedo : ''), key: '⇧⌘Z', off: !S.canRedo, run: redo }, '-', { label: 'Cut', key: '⌘X', run: () => doEdit('x') }, { label: 'Copy', key: '⌘C', run: () => doEdit('c') }, { label: 'Paste', key: '⌘V', run: () => doEdit('v') }, { label: 'Duplicate', key: '⌘D', run: () => doEdit('d') }, { label: 'Slice at playhead', key: '⌘K', run: sliceHere }, { label: 'Delete', key: 'Del', run: () => S.removeItems([...S.ui.clips]) }, { label: 'Select all', key: '⌘A', run: () => doEdit('a') }],
     Add: () => [{ label: 'Audio track', key: '⌘T', run: $('addTrack').onclick }, { label: 'Instrument...', run: () => kit.pickPlugin('inst', null) }, { label: 'Drum or sound...', run: () => kit.chooseAudio('channel') }, { label: 'Effect on ' + ((S.track(S.doc.sel) || {}).name || 'Master') + '...', run: $('addFx').onclick }, { label: 'Effect on Master...', run: () => kit.pickPlugin('fx', 0) }, '-', { label: 'Audio files...', key: '⌘I', run: () => kit.chooseAudio('tracks') }, { label: 'Pattern', key: 'F4', run: () => S.addPattern() }],
     Patterns: () => S.doc.patterns.map(p => ({ label: p.name, on: p.id === S.doc.pattern, run: () => S.set({ pattern: p.id }) })).concat(['-', { label: 'New pattern', key: 'F4', run: () => S.addPattern() }, { label: 'Copy this pattern', run: () => S.addPattern(S.pattern()) }, { label: 'Rename...', run: () => ask('Rename pattern', S.pattern().name, v => S.edit('rename', () => { S.pattern().name = v; })) }, { label: 'Place at playhead', run: () => S.addBlock(S.doc.pattern, S.snap(S.position()), 0) }, { label: 'Delete', run: () => S.removePattern(S.doc.pattern) }]),
-    View: () => [{ label: 'Playlist only', key: 'F5', on: !prefs.panel, run: () => show('', true) }, { label: 'Channel rack', key: 'F6', on: prefs.panel === 'rack', run: () => show('rack', true) }, { label: 'Piano roll', key: 'F7', on: prefs.panel === 'roll', run: () => show('roll', true) }, { label: 'Plugin picker', key: 'F8', run: $('addFx').onclick }, { label: 'Mixer', key: 'F9', on: prefs.panel === 'mixer', run: () => show('mixer', true) }, { label: 'Spectrogram and loudness', on: prefs.panel === 'meters', run: () => show('meters', true) }, '-', { label: 'Sunset spectrum', on: prefs.horizon, run: () => { prefs.horizon = !prefs.horizon; keep(); layout(); } }, { label: 'Fit song to window', run: () => Playlist.fitAll() }],
-    Options: () => [{ label: 'Audio settings...', run: desk(() => engine.audioSettings()) }, { label: 'Scan VST3 plugins', run: desk(() => { engine.scanPlugins(); toast('Checking your VST3 plugins. You can keep working.'); }) }, { label: 'Recording offset...', run: () => ask('Recording offset in milliseconds', String(prefs.offset), v => { prefs.offset = clamp(parseFloat(v) || 0, -200, 200); keep(); engine.setRecordOffset(prefs.offset); }, 'If takes land late, raise this. If they land early, lower it.') }, '-',
+    View: () => [{ label: 'Playlist only', key: 'F5', on: !prefs.panel, run: () => show('', true) }, { label: 'Channel rack', key: 'F6', on: prefs.panel === 'rack', run: () => show('rack', true) }, { label: 'Piano roll', key: 'F7', on: prefs.panel === 'roll', run: () => show('roll', true) }, { label: 'Plugin picker', key: 'F8', run: $('addFx').onclick }, { label: 'Mixer', key: 'F9', on: prefs.panel === 'mixer', run: () => show('mixer', true) }, { label: 'Sound browser', key: 'Alt F8', on: prefs.browser, run: browse }, { label: 'Spectrogram and loudness', on: prefs.panel === 'meters', run: () => show('meters', true) }, '-', { label: 'Sunset spectrum', on: prefs.horizon, run: () => { prefs.horizon = !prefs.horizon; keep(); layout(); } }, { label: 'Fit song to window', run: () => Playlist.fitAll() }],
+    Options: () => [{ label: 'Audio settings...', run: desk(() => engine.audioSettings()) }, { label: 'Scan for new plugins', run: desk(() => { engine.scanPlugins(); toast('Checking your plugins. You can keep working.'); }) }, { label: 'Recording offset...', run: () => ask('Recording offset in milliseconds', String(prefs.offset), v => { prefs.offset = clamp(parseFloat(v) || 0, -200, 200); keep(); engine.setRecordOffset(prefs.offset); }, 'If takes land late, raise this. If they land early, lower it.') }, '-',
       { label: 'Metronome', key: '⌘M', on: S.doc.metro, run: $('metro').onclick }, { label: 'Count-in before recording', on: prefs.countIn, run: $('count').onclick }, { label: 'Typing keyboard plays notes', key: '⌘P', on: keysOn, run: typingKeys }],
     Help: () => [{ label: 'Shortcuts', key: '?', run: shortcuts }, { label: 'Show the log', run: () => $('logBtn').onclick() }],
   };
@@ -185,7 +186,7 @@
     if (k === 'a') { [...S.doc.clips, ...S.doc.blocks].forEach(c => S.ui.clips.add(c.id)); S.set({}); }
   }
   function shortcuts() {
-    const t = el('table'); [['Space', 'Play or stop'], ['R', 'Record'], ['L', 'Pattern or Song'], ['V P C S T D', 'Select, Draw, Slice, Slip, Mute, Delete'], ['⌘Z / ⇧⌘Z', 'Undo / Redo'], ['⌘C ⌘V ⌘D', 'Copy, paste, duplicate'], ['⌘K', 'Slice at the playhead'], ['F5 F6 F7 F9', 'Playlist, Rack, Piano roll, Mixer'], ['⌘ + scroll', 'Zoom'], ['Option while dragging', 'Ignore the grid'], ['Shift-drag the ruler', 'Choose a loop']].forEach(([a, b]) => t.append(el('tr', {}, el('td', { textContent: a }), el('td', { textContent: b }))));
+    const t = el('table'); [['Space', 'Play or stop'], ['R', 'Record'], ['L', 'Pattern or Song'], ['V P C S T D', 'Select, Draw, Slice, Slip, Mute, Delete'], ['⌘Z / ⇧⌘Z', 'Undo / Redo'], ['⌘C ⌘V ⌘D', 'Copy, paste, duplicate'], ['⌘K', 'Slice at the playhead'], ['F5 F6 F7 F9', 'Playlist, Rack, Piano roll, Mixer'], ['Alt F8', 'Sound browser: click to hear, Enter or drag to add'], ['⌘ + scroll', 'Zoom'], ['Option while dragging', 'Ignore the grid'], ['Shift-drag the ruler', 'Choose a loop']].forEach(([a, b]) => t.append(el('tr', {}, el('td', { textContent: a }), el('td', { textContent: b }))));
     const ok = el('button', { className: 'pill', textContent: 'Got it' }); ok.onclick = kit.closeDialog; kit.dialog(el('div', { className: 'dlg' }, el('h3', { textContent: 'Shortcuts' }), t, ok));
   }
 
@@ -207,6 +208,7 @@
       if ('cxvda'.includes(k)) { e.preventDefault(); doEdit(k); } if (k === 'b') { e.preventDefault(); doEdit('d'); }
       return;
     }
+    if (e.key === 'F8' && e.altKey) { e.preventDefault(); browse(); return; }
     const f = { F4: () => S.addPattern(), F5: () => show('', true), F6: () => show('rack', true), F7: () => show('roll', true), F8: $('addFx').onclick, F9: () => show('mixer', true) }[e.key]; if (f) { e.preventDefault(); f(); return; }
     if (field) return;
     if (keysOn && PIANO[e.code] && !e.altKey) { e.preventDefault(); if (!e.repeat && !down.has(e.code)) { const t = S.track(S.doc.sel), id = t && t.kind === 'inst' ? t.id : (S.channels()[0] || {}).id; if (id) { down.set(e.code, [id, PIANO[e.code]]); engine.note(id, PIANO[e.code], .8); } } return; }
@@ -257,9 +259,10 @@
     if (engine.playing || now < until) requestAnimationFrame(frame); else running = false;
   }
   const note = engine.note; engine.note = (...a) => { wake(); note.apply(engine, a); };
+  const hear = engine.previewSound; engine.previewSound = id => { if (id) wake(); return hear.call(engine, id); };
   addEventListener('resize', layout);
 
-  window.App = { show, arm, record, songMode, say, load(v) { const p = Math.round((v || 0) * 100); $('load').textContent = native() ? 'CPU ' + p + '%' : ''; $('load').style.color = p > 85 ? C.red : ''; } };
+  window.App = { show, get panel() { return prefs.panel; }, arm, record, songMode, say, load(v) { const p = Math.round((v || 0) * 100); $('load').textContent = native() ? 'CPU ' + p + '%' : ''; $('load').style.color = p > 85 ? C.red : ''; } };
   show(prefs.panel, true); layout();
   const errors = []; addEventListener('error', e => errors.push(e.message));
   Promise.resolve(document.fonts && document.fonts.ready).then(async () => { await S.begin(); engine.setRecordOffset(prefs.offset); paintTransport(); layout(); wake(); if (native()) selfTest(); });
@@ -275,10 +278,13 @@
       S.edit('test', () => { for (let i = 0; i < 16; i++) S.pattern().notes.push({ id: S.newId(), tr: kick.id, p: 60, t: i, d: .25, v: .8 }); S.pattern().notes.push({ id: S.newId(), tr: keys.id, p: 60, t: 0, d: 4, v: .8 }); });
       S.addBlock(S.doc.pattern, 0, 0);
       r.measured = await until(() => engine.lastAnalysis && isFinite(engine.lastAnalysis.I), 30000); r.lufs = engine.lastAnalysis && engine.lastAnalysis.I;
+      // The sound browser: hear an 808, then put one in the piano roll and take it out again.
+      const heard = await engine.previewSound('808-deep'); r.preview = !!(heard && heard.seconds > 1 && heard.peaks.length); await engine.previewSound('');
+      const count = S.channels().length; await SoundBrowser.add('808-deep'); r.browser = S.channels().length === count + 1 && S.track(S.doc.sel).name === '808 Deep'; S.undo();
       r.exportError = await engine.exportMix(path.replace(/[^\\/]+$/, '') + 'self-test.wav');
       r.plugins = engine.plugins.list.length; r.device = engine.device;
     } catch (e) { r.crash = String(e); }
-    r.ok = r.screen && r.menus === 7 && r.measured && r.exportError === '' && !r.crash && !errors.length && (r.tracks || []).length === 6;
+    r.ok = r.screen && r.menus === 7 && r.measured && r.exportError === '' && r.preview && r.browser && !r.crash && !errors.length && (r.tracks || []).length === 6;
     engine.call('selfTestDone', r);
   }
 })();

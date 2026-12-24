@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # ss: Seeing Sounds from the terminal (Linux + macOS).
 #
+#   scripts/ss setup           first time on Linux Mint / Ubuntu: installs everything
+#                              (build tools, JUCE, all the LV2 plug-ins) and builds the app
 #   scripts/ss build [app|host|all]   Release build with CMake + Ninja (default: app)
 #   scripts/ss run   [app|host] [-l]  run it (the app live-reloads ui/ on every save);
 #                                     -l = low-latency audio for beats (Linux)
@@ -12,7 +14,8 @@
 #                              what the app's engine can host; --load test-loads each
 #   scripts/ss ui              ui/ in a normal browser on :3000, with live reload
 #   scripts/ss lv2             LV2 plug-ins installed on this machine (lv2ls)
-#   scripts/ss lv2-install     install the free LV2 starter pack (Linux, sudo)
+#   scripts/ss lv2-install [starter]   install the free LV2 plug-ins (Linux, sudo);
+#                              "starter" = just the beat-making basics
 #   scripts/ss doctor          check tools and libraries
 #
 # Settings (env vars):  SS_JOBS=2  SS_CONFIG=Release  SS_QUANTUM=128  SS_RATE=48000
@@ -49,17 +52,47 @@ LV2_PACKAGES=(
   zam-plugins           # mastering comp, EQ, saturation
   dragonfly-reverb-lv2  # rooms, halls, plates
   mda-lv2               # classic synths + effects
-  swh-lv2               # odd and useful effects
   eq10q                 # parametric EQ
 )
+# The rest of what's worth having in the same archive.
+LV2_MORE=(
+  drumkv1-lv2 samplv1-lv2        # drum sampler, sampler
+  synthv1-lv2                    # synth
+  dpf-plugins-lv2                # DISTRHO's collection
+  guitarix-lv2                   # guitar amps and pedals
+  bshapr bsequencer              # beat shaper, step sequencer
+  ir.lv2 rubberband-lv2          # convolution reverb, pitch shifter
+  lv2vocoder                     # vocoder
+  invada-studio-plugins-lv2 abgate   # studio effects, gate
+)
+# Left out on purpose, because they crash or won't load in the app (tested Dec 2026):
+# swh-lv2, blop-lv2, fomp, padthv1-lv2, so-synth-lv2, bankstown-lv2.
+
+# What the app needs to build on Ubuntu 24.04 / Linux Mint 22 (docs/LINUX.md step 2).
+BUILD_PACKAGES=(
+  build-essential clang cmake ninja-build pkg-config git curl python3
+  libasound2-dev libjack-jackd2-dev pipewire-jack ladspa-sdk libcurl4-openssl-dev
+  libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev
+  libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev
+  libwebkit2gtk-4.1-dev libegl-dev libglu1-mesa-dev mesa-common-dev zenity
+)
+JUCE_VERSION=9.0.7
+
+get_juce() {
+  [ -f "$ROOT/external/JUCE/CMakeLists.txt" ] && return
+  need git "Install it: sudo apt install git"
+  say "getting JUCE $JUCE_VERSION"
+  git -c advice.detachedHead=false clone --depth 1 --branch "$JUCE_VERSION" https://github.com/juce-framework/JUCE.git "$ROOT/external/JUCE"
+}
 
 configure_app() {
   [ -f "$ROOT/CMakeLists.txt" ] || die "no CMakeLists.txt in $ROOT. Is the project here yet?"
+  get_juce
   cmake -S "$ROOT" -B "$APP_BUILD" -G Ninja -DCMAKE_BUILD_TYPE="$CONFIG"
 }
 
 configure_host() {
-  [ -f "$ROOT/external/JUCE/CMakeLists.txt" ] || die "no external/JUCE. Is JUCE vendored here?"
+  get_juce
   # JUCE_JACK=1: JUCE ships with JACK off, and we want the host on PipeWire's JACK.
   local jack=""
   [ "$OS" = linux ] && jack="-DJUCE_JACK=1"
@@ -179,8 +212,28 @@ lv2() {
 
 lv2_install() {
   [ "$OS" = linux ] || die "lv2-install is for Linux. On macOS, download plug-ins from each maker."
-  say "sudo apt install ${LV2_PACKAGES[*]}"
-  sudo apt install -y "${LV2_PACKAGES[@]}"
+  local want=("${LV2_PACKAGES[@]}") have=() p
+  [ "${1:-}" = starter ] || want+=("${LV2_MORE[@]}")
+  # One package missing from this release shouldn't stop the rest.
+  for p in "${want[@]}"; do
+    if [ -n "$(apt-cache madison "$p" 2>/dev/null)" ]; then have+=("$p"); else say "skipping $p (not in this system's archive)"; fi
+  done
+  [ "${#have[@]}" -gt 0 ] || die "none of the plug-ins are in the archive. Run: sudo apt update"
+  say "installing ${#have[@]} LV2 packages"
+  sudo apt install -y "${have[@]}"
+}
+
+setup() {
+  [ "$OS" = linux ] || die "setup is for Linux. On a Mac: scripts/ss build"
+  need apt "This is for Linux Mint, Ubuntu and Debian. On others, see docs/LINUX.md for what to install."
+  say "1 of 3: build tools (it asks for your password)"
+  sudo apt update
+  sudo apt install -y "${BUILD_PACKAGES[@]}"
+  say "2 of 3: LV2 plug-ins"
+  lv2_install
+  say "3 of 3: building Seeing Sounds (5 to 15 minutes the first time)"
+  build app
+  say "Ready. Start it with: scripts/ss run -l"
 }
 
 doctor() {
@@ -217,8 +270,9 @@ case "$cmd" in
   test)        run_tests ;;
   analyse|analyze) analyse "$@" ;;
   lv2)         lv2 ;;
-  lv2-install) lv2_install ;;
+  lv2-install) lv2_install "$@" ;;
+  setup)       setup ;;
   doctor)      doctor ;;
-  help|-h|--help) sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
+  help|-h|--help) sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
   *) die "unknown command '$cmd' (try: scripts/ss help)" ;;
 esac

@@ -49,3 +49,6 @@ bounces/
 renders/
 recordings/
 takes/
+
+# JUCE, fetched by scripts/ss
+external/

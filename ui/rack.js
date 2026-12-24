@@ -14,12 +14,12 @@
     const name = el('button', { className: 'opt', textContent: p.name, title: 'Rename this pattern' }); name.onclick = () => ask('Rename pattern', p.name, v => S.edit('rename', () => { p.name = v; }));
     const bars = el('select'); [1, 2, 4, 8, 16].concat([1, 2, 4, 8, 16].includes(p.bars) ? [] : [p.bars]).forEach(b => bars.append(el('option', { value: b, textContent: b + (b === 1 ? ' bar' : ' bars'), selected: b === p.bars }))); bars.setAttribute('aria-label', 'Pattern length');
     bars.onchange = () => S.edit('pattern length', d => { const was = S.patternBeats(p); p.bars = +bars.value; d.blocks.forEach(b => { if (b.pat === p.id && b.len === was && !b.off) b.len = S.patternBeats(p); }); });
-    const add = el('button', { className: 'opt', textContent: '+ Instrument' }), smp = el('button', { className: 'opt', textContent: '+ Sound' });
+    const add = el('button', { className: 'opt', textContent: '+ Instrument' }), smp = el('button', { className: 'opt', textContent: '+ Sound', title: 'Add a sound file. Or drag one in from the sound browser.' });
     add.onclick = () => kit.pickPlugin('inst', null); smp.onclick = () => kit.chooseAudio('channel');
     top.append(name, bars, add, smp, el('span', { className: 'dim', textContent: 'Click a step to switch it on. Right-click a name for more.' }));
 
     for (const t of S.channels()) {
-      const row = el('div', { className: 'chan' }); row.style.setProperty('--c', S.color(t.id)); 
+      const row = el('div', { className: 'chan' }); row.style.setProperty('--c', S.color(t.id)); row.dataset.id = t.id;
       const led = el('button', { className: 'led', title: 'Mute' }); led.setAttribute('aria-label', 'Mute ' + t.name); led.setAttribute('aria-pressed', t.mute); led.onclick = () => S.edit('mute', () => { t.mute = !t.mute; });
       const pan = knob('Pan', -1, 1, 0, () => t.pan, v => engine.setTrack(t.id, { pan: v }), v => S.edit('pan', () => { t.pan = v; }));
       const vol = knob('Volume', -48, 6, 0, () => t.db, v => { engine.setTrack(t.id, { db: v }); App.say(t.name + ' ' + dbText(v) + ' dB'); }, v => S.edit('volume', () => { t.db = v; }));

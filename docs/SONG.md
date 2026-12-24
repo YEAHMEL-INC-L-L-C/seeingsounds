@@ -17,5 +17,8 @@ engine and are referred to by id.
 | `patterns[]` | `{ id, name, bars, notes: [{ id, tr, p, t, d, v }] }`, with times in beats and p = 60 as C5 |
 | `blocks[]` | a pattern placed in the song: `{ id, pat, lane, start, len, off, mute }` in beats |
 
+A sound with a `builtIn` id comes from the app's own kit (`soundKit()` in
+`engine/Instruments.cpp`), so it has no file. Never rename those ids: songs save them.
+
 `.seeingsounds` files are JSON: the song, where each sound is on disk, and each
 plug-in's settings. Recordings are in `Music/Seeing Sounds/Recordings`.

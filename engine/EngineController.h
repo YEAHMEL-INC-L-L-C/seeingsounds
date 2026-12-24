@@ -55,7 +55,20 @@ public:
     void exportWithChooser();                              // native "save as" dialog
     void exportTo(const juce::File& file, std::function<void(juce::String error)> done = {});
     void loadDemo();                                       // sends "imported" with purpose "demo"
-    juce::var getBuiltInSound(const juce::String& name);   // kick, clap, hat, snare
+    juce::var getBuiltInSound(const juce::String& id);     // any id from soundKit()
+
+    // ---- the sound browser ----
+    // The app's own kit, and the folders you've added: { kit: [{ id, name, group }],
+    // folders: [{ path, name, missing }] }. Folders are remembered between sessions.
+    juce::var getSoundLibrary() const;
+    void addSoundFolderWithChooser();                      // sends "library" when it's added
+    void addSoundFolder(const juce::File& folder);
+    void removeSoundFolder(const juce::File& folder);      // only forgets it; the files stay
+    // Every sound inside an added folder, as paths relative to it: { path, files, more }.
+    // Looks in the background, since sample packs can be huge.
+    void listSounds(const juce::File& folder, std::function<void(juce::var)> done);
+    // Plays a kit id or a file once without adding it to the song. Empty = stop.
+    void previewSound(const juce::String& idOrPath, std::function<void(juce::var)> done);
 
     // ---- playing and recording ----
     void togglePlay();
@@ -141,6 +154,8 @@ private:
     void emit(const juce::String& type, const juce::var& payload);
     void markEdited(bool heard);
     juce::File deviceStateFile() const;
+    juce::StringArray soundFolders() const;
+    void setSoundFolders(const juce::StringArray& folders);
     juce::File sessionFile() const { return dataFolder().getChildFile("Last session.seeingsounds"); }
     juce::File recoveryFile() const { return dataFolder().getChildFile("Recovered session.seeingsounds"); }
     void keepForRecovery();
@@ -222,6 +237,7 @@ private:
     std::map<int, Upload> uploads;
     Mix mixForPage;
     int nextUpload = 1;
+    std::shared_ptr<std::atomic<int>> previewRequest = std::make_shared<std::atomic<int>>(0);   // only the newest one plays
 
     std::unique_ptr<juce::FileChooser> chooser;
     juce::ThreadPool loaders{ juce::ThreadPoolOptions{}.withThreadName("SS file loader").withNumberOfThreads(2) };

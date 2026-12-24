@@ -17,6 +17,7 @@
 
 <div class="bar">
   <div class="adds">
+    <button class="icon" id="browse" aria-label="Sound browser" title="Sound browser (Alt+F8)"><svg viewBox="0 0 16 16"><path d="M2 2h4v12H2zM8 3h6v2H8zM8 7h6v2H8zM8 11h6v2H8z"/></svg></button>
     <button class="pill" id="addTrack">+ Track</button>
     <button class="pill" id="addInst">+ Instrument</button>
     <button class="pill" id="addFx">+ Plugin</button>
@@ -78,6 +79,8 @@
     </div>
   </section>
 
+  <aside class="browser" id="browser" aria-label="Sound browser"></aside>
+
   <aside class="master" aria-label="Master">
     <h2>Master</h2>
     <div class="lufs"><strong id="lufsI">–</strong><span id="lufsCap">LUFS integrated</span></div>
@@ -111,6 +114,7 @@
 <script src="rack.js"></script>
 <script src="studio.js"></script>
 <script src="mixer.js"></script>
+<script src="browser.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

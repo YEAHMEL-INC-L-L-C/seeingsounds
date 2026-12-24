@@ -281,6 +281,12 @@ int PluginLibrary::runHelper(const juce::File& list, const juce::File& results, 
     juce::StringArray lines;
     lines.addLines(list.loadFileAsString());
 
+    // LV2's plug-in classes are only known once its folders have been read, and without
+    // them synths like synthv1 don't say they're instruments.
+    for (auto* format : manager.getFormats())
+        if (format->getName() == "LV2")
+            format->searchPathsForPlugins(format->getDefaultLocationsToSearch(), true);
+
     for (auto i = first; i < lines.size(); ++i)
     {
         const auto wanted = lines[i].upToFirstOccurrenceOf("\t", false, false);

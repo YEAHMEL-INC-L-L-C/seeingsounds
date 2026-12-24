@@ -328,6 +328,29 @@ Browser::Options makeBrowserOptions(seeing_sounds::EngineController& controller)
                 complete(juce::String());
             }
         })
+        // ---- the sound browser ----
+        .withNativeFunction("soundLibrary", [&controller](Args, Complete complete) { complete(controller.getSoundLibrary()); })
+        .withNativeFunction("soundFolderAdd", [&controller](Args, Complete complete) { controller.addSoundFolderWithChooser(); complete(true); })
+        .withNativeFunction("soundFolderRemove", [&controller, arg](Args args, Complete complete)
+        {
+            if (const auto path = arg(args, 0).toString(); juce::File::isAbsolutePath(path))
+                controller.removeSoundFolder(juce::File(path));
+            complete(true);
+        })
+        // soundList("/added/folder") -> { path, files: ["Drums/kick.wav", ...], more }
+        .withNativeFunction("soundList", [&controller, arg](Args args, Complete complete)
+        {
+            const auto path = arg(args, 0).toString();
+            if (juce::File::isAbsolutePath(path))
+                controller.listSounds(juce::File(path), [complete](const juce::var& list) { complete(list); });
+            else
+                complete(juce::var());
+        })
+        // soundPreview(kit id or "/full/path.wav") -> { seconds, peaks } or { error }; "" stops it
+        .withNativeFunction("soundPreview", [&controller, arg](Args args, Complete complete)
+        {
+            controller.previewSound(arg(args, 0).toString(), [complete](const juce::var& result) { complete(result); });
+        })
         // ---- meters and scope ----
         .withNativeFunction("engineMeters", [&controller](Args, Complete complete) { complete(controller.getMetersAsVar()); })
         // engineReadSamples(channel, count) -> the last `count` output samples (max 16384)

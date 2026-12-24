@@ -190,6 +190,14 @@
     async builtIn(name) { const s = await call('engineBuiltIn', name); if (s && s.id && !sources.has(s.id)) applySources([s]); return s; },
     loadDemo() { call('engineLoadDemo'); },
 
+    /* the sound browser: kit ids and full paths */
+    library() { return call('soundLibrary'); },
+    addSoundFolder() { call('soundFolderAdd'); },
+    removeSoundFolder(path) { call('soundFolderRemove', path); },
+    listSounds(path) { return call('soundList', path); },
+    async previewSound(id) { if (id) lastSound = performance.now(); const r = await call('soundPreview', id); if (r && r.peaks) r.peaks = floats(r.peaks); return r; },
+    addSound(path, purpose) { return call('engineAddFiles', [path], purpose); },
+
     /* plug-ins: track 0 is the master */
     async loadPlugins() { plugins = await call('listPlugins') || plugins; emit('plugins', plugins); },
     scanPlugins(all) { plugins.scanning = true; emit('plugins', plugins); call('pluginScan', !!all); },

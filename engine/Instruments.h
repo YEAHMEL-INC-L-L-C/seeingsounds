@@ -61,6 +61,14 @@ std::unique_ptr<BuiltInInstrument> makeViceKeys();
 // Plays one sound. C5 (MIDI 60) is its natural pitch; a hit always rings to its end.
 std::unique_ptr<BuiltInInstrument> makeSampler(SourcePtr sound);
 
-// Kick, clap, hat and snare made in code, so a new song has drums straight away.
-juce::AudioBuffer<float> makeDrum(const juce::String& name, double sampleRate);
+// The drums that come with the app. They're made in code, so there are no sample files
+// to ship. The 808s are tuned to C, so C5 in the piano roll plays a C.
+struct KitSound
+{
+    const char* id;       // what songs save, so never rename one
+    const char* name;
+    const char* group;    // "808s", "Kicks", "Snares", "Claps", "Hats" or "Perc"
+};
+const std::vector<KitSound>& soundKit();
+juce::AudioBuffer<float> makeDrum(const juce::String& id, double sampleRate);
 }

@@ -13,27 +13,43 @@ through this git repo: commit on one, `git pull` on the other, rebuild.
 
 ---
 
+## Quick start
+
+Paste this in a terminal. It asks for your password once, for `apt`.
+
+```bash
+sudo apt update && sudo apt install -y git
+git clone -b desktop-app https://github.com/YEAHMEL-INC-L-L-C/seeingsounds.git ~/seeingsounds
+cd ~/seeingsounds && scripts/ss setup
+```
+
+`setup` installs the build tools and the LV2 plug-ins, fetches JUCE 9.0.7 and builds
+the app. When it says **Ready**:
+
+```bash
+cd ~/seeingsounds && scripts/ss run -l
+```
+
+The rest of this page is the same thing step by step.
+
+---
+
 ## 1. Get the project
 
 ```bash
-cd ~ && git clone --recurse-submodules --shallow-submodules https://github.com/YEAHMEL-INC-L-L-C/YeahMelMasteringLab.git && cd YeahMelMasteringLab
+git clone -b desktop-app https://github.com/YEAHMEL-INC-L-L-C/seeingsounds.git ~/seeingsounds && cd ~/seeingsounds
 ```
 
-JUCE 9.0.7 comes along as a git submodule (`external/JUCE`), pinned to the same
-commit the Mac uses. The repo is private, so git asks you to sign in to GitHub. Use your GitHub
-username, and a personal access token as the password.
+The repo is public, so there's no sign-in. The first build fetches JUCE 9.0.7 into
+`external/JUCE`.
 
 ## 2. Build dependencies (one time)
 
-These come from JUCE's own Linux dependency list (`docs/Linux Dependencies.md`
-in JUCE), plus the build tools and PipeWire's JACK bridge:
-
-```bash
-sudo apt update && sudo apt install -y build-essential clang cmake ninja-build pkg-config git curl python3 libasound2-dev libjack-jackd2-dev pipewire-jack ladspa-sdk libcurl4-openssl-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev libwebkit2gtk-4.1-dev libegl-dev libglu1-mesa-dev mesa-common-dev
-```
-
-`libwebkit2gtk-4.1-dev` is what lets the JUCE window show the web UI (on the Mac,
-that's WKWebView). Check everything is in place:
+`scripts/ss setup` installs these for you. They come from JUCE's own Linux list
+(`docs/Linux Dependencies.md` in JUCE), plus the build tools, PipeWire's JACK bridge and
+`zenity`, which draws the open and save windows. The exact list is `BUILD_PACKAGES` in
+`scripts/ss`. `libwebkit2gtk-4.1-dev` is what lets the JUCE window show the web UI (on
+the Mac, that's WKWebView). Check everything is in place:
 
 ```bash
 scripts/ss doctor
@@ -42,11 +58,12 @@ scripts/ss doctor
 ## 3. Free LV2 plug-ins
 
 ```bash
-scripts/ss lv2-install
+scripts/ss lv2-install            # everything below
+scripts/ss lv2-install starter    # only the first table
 ```
 
-That installs a starter pack aimed at making beats. All of these are free and in
-the Ubuntu 24.04 archive:
+The starter pack is aimed at making beats. All of these are free and in the Ubuntu 24.04
+archive:
 
 | Package | What it is |
 |---|---|
@@ -58,8 +75,24 @@ the Ubuntu 24.04 archive:
 | `x42-plugins` | Meters, EQ, limiter, MIDI tools |
 | `zam-plugins` | Mastering compressor, EQ, saturation |
 | `dragonfly-reverb-lv2` | Rooms, halls, plates |
-| `mda-lv2`, `swh-lv2`, `eq10q` | Classic synths and effects, parametric EQ |
+| `mda-lv2`, `eq10q` | Classic synths and effects, parametric EQ |
 | `lilv-utils` | `lv2ls`, which lists what's installed |
+
+The full install adds:
+
+| Package | What it is |
+|---|---|
+| `drumkv1-lv2`, `samplv1-lv2` | Drum sampler, sampler |
+| `synthv1-lv2` | Another synth |
+| `dpf-plugins-lv2` | DISTRHO's collection |
+| `guitarix-lv2` | Guitar amps and pedals |
+| `bshapr`, `bsequencer` | Beat shaper, step sequencer |
+| `ir.lv2`, `rubberband-lv2` | Convolution reverb, pitch shifter |
+| `lv2vocoder` | Vocoder |
+| `invada-studio-plugins-lv2`, `abgate` | Studio effects, gate |
+
+Left out because they crash or won't load in the app: `swh-lv2`, `blop-lv2`, `fomp`,
+`padthv1-lv2`, `so-synth-lv2` and `bankstown-lv2`.
 
 ```bash
 scripts/ss lv2                 # what's installed (lv2ls)
@@ -81,6 +114,8 @@ Known problem plug-ins with JUCE 9.0.7:
 - **Stereo DJ X-Fade** (x42) crashes. It labels its inputs in a way JUCE's LV2
   host doesn't handle, and JUCE leaves two of its ports unconnected. See
   [upstream/juce-lv2-duplicate-designation.md](upstream/juce-lv2-duplicate-designation.md).
+- **Calf Wavetable** crashes, and the two **Rubber Band R3** pitch shifters won't open.
+  The other Calf and Rubber Band plug-ins work.
 - **AVL drum kits** load their samples in the background. If one is removed less
   than a second after it's added, it crashes. Left loaded, as in normal use, it
   works.
@@ -159,10 +194,29 @@ and `ss play` always start one through PipeWire's JACK bridge. The device the
 app last used is saved in `~/.config/Seeing Sounds/audio-device.xml` (on a Mac, `~/Library/Application Support/Seeing Sounds/`). Delete
 that file to go back to the default.
 
-### LV2 instruments in AudioPluginHost
+### LV2 instruments and effects in the app
 
-Until the engine can play LV2 instruments (step 4), play them in JUCE's
-AudioPluginHost:
+Press **+ Instrument** or **+ Plugin**. The first time, the app looks through your LV2
+and VST3 plug-ins in a separate helper, which takes a few seconds, and the list fills in.
+After installing more, use **Options > Scan for new plugins**. Pick one and its window
+opens; its notes go in the piano roll like any other channel.
+
+### The sound browser
+
+The panel down the left side (**Alt+F8** hides it) has the app's own 808s, kicks, snares,
+claps, hats and percussion, plus any folders you add with **+ Folder**.
+
+- Click a sound, or arrow up and down, to hear it. It plays over the beat.
+- **Enter**, double-click or **+** puts it on a new channel for the piano roll.
+- Drag it onto a channel to swap that channel's sound, or onto the playlist as audio.
+- The kit's 808s are tuned to C, so C5 in the piano roll plays a C.
+
+Sounds are sorted by their file names, then their folder names. The list of folders is in
+`~/.config/Seeing Sounds/sound-folders.json`.
+
+### AudioPluginHost
+
+JUCE's own test host is handy for checking one plug-in by itself:
 
 ```bash
 scripts/ss build host
@@ -186,16 +240,13 @@ do the same for Seeing Sounds.
 - In VMware, 128 to 256 frames is realistic. Real hardware can go lower.
 - This is set up for programming drums and synths, not for tracking vocals.
 
-**How the sound flows.** LV2 plug-ins run inside the native JUCE engine.
-Sounds made in the web page itself (Web Audio) don't pass through them. To play
-LV2 instruments from the piano roll, the UI sends notes to the engine, and the
-engine runs the plug-in chain. That's the job of the Transcend Patcher, the
-node graph built on JUCE's AudioProcessorGraph.
+**How the sound flows.** Everything you hear, plug-ins included, is made by the native
+JUCE engine. The page only sends it the notes.
 
 ## Daily loop
 
 ```bash
-git pull && git submodule update --init && scripts/ss build && scripts/ss run
+git pull && scripts/ss build && scripts/ss run
 ```
 
 Edit, save, commit, push. Then `git pull && scripts/ss build` on the Mac.

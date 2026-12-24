@@ -227,7 +227,7 @@
     get canUndo() { return undos.length ? undos[undos.length - 1].label : null; }, get canRedo() { return redos.length ? redos[redos.length - 1].label : null; },
     track, pattern, item, isBlock, color, patternColor, toBeats, toSeconds, lengthOf, patternBeats, end, position, audioTracks, channels, lanes, snap, grid,
     addTrack, removeTrack, moveTrack, addPattern, removePattern, selected, removeItems, addBlock, slice, copyItems, pasteItems, duplicateItems,
-    fresh, load,
+    fresh, load, place: (purpose, sources) => imported({ purpose, sources }),
     async begin() {
       engine.on('imported', imported); engine.on('take', take); engine.on('notes', played);
       engine.on('project', p => p.song ? load(p.song, p.name) : fresh());

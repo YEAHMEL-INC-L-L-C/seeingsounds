@@ -79,13 +79,13 @@
   // kind: 'inst' or 'fx'. trackId: where it goes (0 = master, null = a new channel).
   function pickPlugin(kind, trackId) {
     const d = el('div', { className: 'pick' }), search = el('input', { className: 'txt', placeholder: 'Search your plugins', type: 'search' }), list = el('div', { className: 'list' }), note = el('p');
-    const seg = el('span', { className: 'seg' }), scan = el('button', { className: 'opt', textContent: 'Scan VST3' }), shut = el('button', { className: 'opt', textContent: 'Close' });
+    const seg = el('span', { className: 'seg' }), scan = el('button', { className: 'opt', textContent: 'Scan plugins' }), shut = el('button', { className: 'opt', textContent: 'Close' });
     const t = trackId ? Song.track(trackId) : null, canInst = trackId === null || (t && t.kind === 'inst');
     [['inst', 'Instruments'], ['fx', 'Effects']].forEach(([k, text]) => { const b = el('button', { textContent: text, disabled: k === 'inst' ? !canInst : trackId === null }); b.onclick = () => { kind = k; paint(); }; b.dataset.k = k; seg.append(b); });
     const title = el('h3');
     d.append(el('header', {}, title, seg, scan, shut), search, list, note);
     shut.onclick = closeDialog; scan.onclick = e => engine.scanPlugins(e.shiftKey);
-    scan.title = 'Opens each VST3 once, in a separate helper, to see what it is. Shift-click to check them all again.';
+    scan.title = 'Opens each plugin once, in a separate helper, to see what it is. Shift-click to check them all again.';
 
     async function use(p) {
       closeDialog();
@@ -104,12 +104,14 @@
       items = items.filter(p => !q || (p.name + ' ' + (p.maker || '')).toLowerCase().includes(q));
       list.textContent = '';
       items.forEach(p => { const b = el('button', { title: p.name + (p.maker ? ' by ' + p.maker : '') }, el('span', { textContent: p.name }), el('small', { textContent: p.format === 'AudioUnit' ? 'AU' : p.format })); b.onclick = () => use(p); list.append(b); });
-      if (!items.length) list.append(el('p', { className: 'none', textContent: q ? 'Nothing called "' + search.value + '".' : engine.native ? 'No ' + (kind === 'inst' ? 'instruments' : 'effects') + ' listed yet. Press Scan VST3.' : 'Your plugins work in the desktop app, not in a browser.' }));
-      scan.disabled = P.scanning || !engine.native; scan.textContent = P.scanning ? 'Scanning...' : 'Scan VST3';
+      if (!items.length) list.append(el('p', { className: 'none', textContent: q ? 'Nothing called "' + search.value + '".' : engine.native ? 'No ' + (kind === 'inst' ? 'instruments' : 'effects') + ' listed yet. Press Scan plugins.' : 'Your plugins work in the desktop app, not in a browser.' }));
+      scan.disabled = P.scanning || !engine.native; scan.textContent = P.scanning ? 'Scanning...' : 'Scan plugins';
     }
     search.oninput = paint;
     search.onkeydown = e => { if (e.key === 'Enter') { const b = list.querySelector('button'); if (b) b.click(); } };
     refresh = { paint, note }; paint(); dialog(d);
+    // On Linux nothing is listed until it's been scanned, so the first look does that. Later ones only check what's new.
+    if (engine.native && /Linux/.test(navigator.platform) && !engine.plugins.scanned && !engine.plugins.scanning) engine.scanPlugins();
   }
   let refresh = null;
   engine.on('plugins', () => { if (refresh && refresh.note.isConnected) { refresh.note.textContent = ''; refresh.paint(); } });

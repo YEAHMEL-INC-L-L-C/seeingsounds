@@ -373,16 +373,188 @@ juce::var EngineController::getSourcesAsVar() const
     return list;
 }
 
-juce::var EngineController::getBuiltInSound(const juce::String& name)
+juce::var EngineController::getBuiltInSound(const juce::String& id)
 {
-    if (!juce::StringArray{ "kick", "clap", "hat", "snare" }.contains(name))
+    const auto& kit = soundKit();
+    const auto sound = std::find_if(kit.begin(), kit.end(), [&id](const KitSound& s) { return id == s.id; });
+    if (sound == kit.end())
         return {};
-    for (const auto& [id, source] : sources)
-        if (source->builtIn == name)
+    for (const auto& [number, source] : sources)
+        if (source->builtIn == id)
             return describe(*source);
     const auto rate = engine.getSampleRate();
-    return describe(*addSource(AudioEngine::makeTrack(name.substring(0, 1).toUpperCase() + name.substring(1),
-                                                      makeDrum(name, rate), rate, rate), name));
+    return describe(*addSource(AudioEngine::makeTrack(sound->name, makeDrum(id, rate), rate, rate), id));
+}
+
+// ---------------------------------------------------------------------------------
+// The sound browser
+// ---------------------------------------------------------------------------------
+juce::StringArray EngineController::soundFolders() const
+{
+    juce::StringArray folders;
+    const auto saved = juce::JSON::parse(dataFolder().getChildFile("sound-folders.json"));
+    if (const auto* list = saved.getArray())
+        for (const auto& path : *list)
+            if (juce::File::isAbsolutePath(path.toString()))
+                folders.addIfNotAlreadyThere(path.toString());
+    return folders;
+}
+
+void EngineController::setSoundFolders(const juce::StringArray& folders)
+{
+    juce::Array<juce::var> list;
+    for (const auto& path : folders)
+        list.add(path);
+    const auto file = dataFolder().getChildFile("sound-folders.json");
+    file.getParentDirectory().createDirectory();
+    if (!file.replaceWithText(juce::JSON::toString(juce::var(list))))
+        log("error", "Couldn't save your sound folders in " + file.getFullPathName());
+    emit("library", getSoundLibrary());
+}
+
+juce::var EngineController::getSoundLibrary() const
+{
+    juce::Array<juce::var> kit, folders;
+    for (const auto& sound : soundKit())
+        kit.add(object({ { "id", sound.id }, { "name", sound.name }, { "group", sound.group } }));
+    for (const auto& path : soundFolders())
+    {
+        const juce::File folder(path);
+        folders.add(object({ { "path", path }, { "name", folder.getFileName() }, { "missing", !folder.isDirectory() } }));
+    }
+    return object({ { "kit", kit }, { "folders", folders } });
+}
+
+void EngineController::addSoundFolder(const juce::File& folder)
+{
+    if (!folder.isDirectory())
+        return;
+    auto folders = soundFolders();
+    folders.addIfNotAlreadyThere(folder.getFullPathName());
+    setSoundFolders(folders);
+}
+
+void EngineController::removeSoundFolder(const juce::File& folder)
+{
+    auto folders = soundFolders();
+    folders.removeString(folder.getFullPathName());
+    setSoundFolders(folders);
+}
+
+void EngineController::addSoundFolderWithChooser()
+{
+    chooser = std::make_unique<juce::FileChooser>("Choose a folder of sounds", juce::File::getSpecialLocation(juce::File::userMusicDirectory));
+    juce::WeakReference<EngineController> self(this);
+    chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                         [self](const juce::FileChooser& fc)
+                         {
+                             if (auto* controller = self.get(); controller != nullptr && fc.getResult() != juce::File())
+                                 controller->addSoundFolder(fc.getResult());
+                         });
+}
+
+void EngineController::listSounds(const juce::File& folder, std::function<void(juce::var)> done)
+{
+    if (!soundFolders().contains(folder.getFullPathName()))
+    {
+        done({});
+        return;
+    }
+
+    juce::WeakReference<EngineController> self(this);
+    loaders.addJob([self, folder, done, stop = &closing]
+    {
+        constexpr auto most = 30000;
+        juce::StringArray files;
+        auto more = false;
+        for (const auto& entry : juce::RangedDirectoryIterator(folder, true, audioFileWildcard(),
+                                                               juce::File::findFiles | juce::File::ignoreHiddenFiles,
+                                                               juce::File::FollowSymlinks::noCycles))
+        {
+            if (stop->load())
+                return;
+            if (entry.getFile().getFileName().startsWith("._"))   // macOS leftovers on USB drives
+                continue;
+            if (files.size() >= most)
+            {
+                more = true;
+                break;
+            }
+            files.add(entry.getFile().getRelativePathFrom(folder).replaceCharacter('\\', '/'));
+        }
+        files.sortNatural();
+
+        juce::MessageManager::callAsync([self, folder, files, more, done]
+        {
+            if (self.get() == nullptr)
+                return;
+            juce::Array<juce::var> list;
+            list.ensureStorageAllocated(files.size());
+            for (const auto& file : files)
+                list.add(file);
+            done(object({ { "path", folder.getFullPathName() }, { "files", list }, { "more", more } }));
+        });
+    });
+}
+
+void EngineController::previewSound(const juce::String& idOrPath, std::function<void(juce::var)> done)
+{
+    const auto request = ++*previewRequest;
+    if (idOrPath.isEmpty())
+    {
+        engine.preview(nullptr);
+        done(object({ { "seconds", 0.0 } }));
+        return;
+    }
+
+    const auto rate = engine.getSampleRate();
+    juce::WeakReference<EngineController> self(this);
+    loaders.addJob([self, idOrPath, rate, request, latest = previewRequest, done]
+    {
+        if (latest->load() != request)   // you've already clicked something else
+        {
+            juce::MessageManager::callAsync([done] { done({}); });
+            return;
+        }
+
+        juce::String error;
+        AudioPtr audio;
+        if (juce::File::isAbsolutePath(idOrPath))
+        {
+            if (const auto track = AudioEngine::loadFile(juce::File(idOrPath), rate, error); track != nullptr)
+                audio = track->audio;
+        }
+        else if (auto drum = makeDrum(idOrPath, rate); drum.getNumSamples() > 0)
+            audio = std::make_shared<juce::AudioBuffer<float>>(std::move(drum));
+
+        // The left channel's outline, about 160 columns, for the browser to draw.
+        std::vector<float> shape;
+        if (audio != nullptr)
+        {
+            shape = AudioEngine::peaks(*audio, juce::jmax(1, audio->getNumSamples() / 160));
+            shape.resize(shape.size() / static_cast<size_t>(audio->getNumChannels()));
+        }
+
+        juce::MessageManager::callAsync([self, audio, shape, rate, request, latest, error, done]
+        {
+            auto* controller = self.get();
+            if (controller == nullptr)
+                return;
+            if (latest->load() != request)
+            {
+                done({});
+                return;
+            }
+            if (audio == nullptr)
+            {
+                done(object({ { "error", error.isNotEmpty() ? error : juce::String("That sound isn't there any more.") } }));
+                return;
+            }
+            controller->engine.preview(audio);
+            done(object({ { "seconds", audio->getNumSamples() / rate },
+                          { "peaks", juce::Base64::toBase64(shape.data(), sizeof(float) * shape.size()) } }));
+        });
+    });
 }
 
 void EngineController::addFiles(const juce::Array<juce::File>& files, const juce::String& purpose, std::function<void(int)> done)
