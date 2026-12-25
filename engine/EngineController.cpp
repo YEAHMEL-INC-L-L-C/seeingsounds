@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <iostream>
 #include <set>
 #include <utility>
@@ -92,6 +93,10 @@ EngineController::~EngineController()
     stopTimer();
     closing = true;
     ++analysisGeneration;
+    for (const auto& [which, stop] : splitting)
+        if (stop != nullptr)
+            *stop = true;
+    splitter.removeAllJobs(true, 30000);
     analyser.removeAllJobs(true, 30000);
     renderer.removeAllJobs(true, 30000);
     loaders.removeAllJobs(true, 30000);
@@ -758,17 +763,20 @@ void EngineController::setSong(const juce::var& newSong, bool heard)
         const auto sound = whole(item, "sound");
         const auto wanted = isInstrument ? sound : -1;
         const auto hasPlugin = track->rack != nullptr && track->rack->instrument != nullptr;
-        if (isInstrument && !hasPlugin && (track->rack == nullptr || track->rack->builtIn == nullptr || track->builtInSound != wanted))
+        const auto chops = isInstrument && item["chop"].isObject();
+        if (isInstrument && !hasPlugin && (track->rack == nullptr || track->rack->builtIn == nullptr || track->builtInSound != wanted || track->chopper != chops))
         {
-            const auto found = sources.find(sound);
             auto rack = std::make_shared<Rack>();
             if (track->rack != nullptr)
                 rack->inserts = track->rack->inserts;
-            rack->builtIn = found != sources.end() ? makeSampler(found->second) : makeViceKeys();
+            rack->builtIn = makeBuiltIn(sound, chops);
             engine.prepareRack(*rack);
             engine.setRack(track, rack);
         }
         track->builtInSound = wanted;
+        track->chopper = chops;
+        if (chops)
+            updateChopper(*track, item);
     }
 
     const auto before = engine.getTracks();
@@ -817,6 +825,381 @@ void EngineController::setSong(const juce::var& newSong, bool heard)
 
     markEdited(heard);
     emit("transport", getTransportAsVar());
+}
+
+// ---------------------------------------------------------------------------------
+// The Chopper
+// ---------------------------------------------------------------------------------
+namespace
+{
+// Names a sound by what's in it, so a split is only ever done once.
+juce::String fingerprint(const juce::AudioBuffer<float>& audio)
+{
+    auto hash = juce::uint64{ 14695981039346656037ull };
+    auto add = [&hash](juce::uint32 v) { hash = (hash ^ v) * 1099511628211ull; };
+    add(static_cast<juce::uint32>(audio.getNumSamples()));
+    for (auto c = 0; c < audio.getNumChannels(); ++c)
+        for (auto i = 0; i < audio.getNumSamples(); ++i)
+        {
+            juce::uint32 bits;
+            const auto v = audio.getSample(c, i);
+            std::memcpy(&bits, &v, sizeof(bits));
+            add(bits);
+        }
+    return juce::String::toHexString(static_cast<juce::int64>(hash)).paddedLeft('0', 16);
+}
+
+juce::File stemPython()
+{
+   #if JUCE_WINDOWS
+    return EngineController::stemFolder().getChildFile("python/Scripts/python.exe");
+   #else
+    return EngineController::stemFolder().getChildFile("python/bin/python");
+   #endif
+}
+
+bool haveAiStems()
+{
+    return stemPython().existsAsFile() && EngineController::stemFolder().getChildFile("stems.py").existsAsFile();
+}
+
+// Runs the local model on `audio`, or finds the result from last time.
+StemSetPtr splitWithAi(const AudioPtr& original, double originalRate, double rate, int length,
+                       const std::function<bool(double)>& progress, juce::String& error)
+{
+    const auto cache = EngineController::stemFolder().getChildFile("Cache").getChildFile(fingerprint(*original));
+    const std::array<const char*, 3> names{ "vocals", "bass", "drums" };
+    auto have = [&] { return std::all_of(names.begin(), names.end(), [&](const char* n) { return cache.getChildFile(juce::String(n) + ".wav").existsAsFile(); }); };
+
+    if (!have())
+    {
+        if (!haveAiStems())
+        {
+            error = "The AI splitter isn't installed yet. In a terminal, run: scripts/ss stems-install";
+            return {};
+        }
+        constexpr auto modelRate = 44100.0;
+        const auto at44 = toRate(original, originalRate, modelRate);
+        juce::AudioBuffer<float> stereo(2, at44->getNumSamples());
+        for (auto c = 0; c < 2; ++c)
+            stereo.copyFrom(c, 0, *at44, juce::jmin(c, at44->getNumChannels() - 1), 0, at44->getNumSamples());
+        // 24-bit can't go past full scale, so loud samples are turned down for the trip.
+        const auto down = juce::jmin(1.0f, 0.99f / juce::jmax(1.0e-6f, stereo.getMagnitude(0, stereo.getNumSamples())));
+        stereo.applyGain(down);
+        const auto input = cache.getChildFile("input.wav");
+        error = AudioEngine::writeWav(stereo, modelRate, input, 24);
+        if (error.isNotEmpty())
+            return {};
+
+        juce::ChildProcess process;
+        const auto home = EngineController::stemFolder();
+        if (!process.start(juce::StringArray{ stemPython().getFullPathName(), home.getChildFile("stems.py").getFullPathName(),
+                                              home.getChildFile("models").getFullPathName(), input.getFullPathName(), cache.getFullPathName() }))
+        {
+            error = "Couldn't start the AI splitter.";
+            return {};
+        }
+        juce::String line, last;
+        char buffer[256];
+        for (;;)
+        {
+            const auto count = process.readProcessOutput(buffer, sizeof(buffer));
+            if (count <= 0)
+                break;
+            for (auto i = 0; i < count; ++i)
+            {
+                if (buffer[i] != '\n')
+                {
+                    line += juce::String::charToString(static_cast<juce::juce_wchar>(static_cast<unsigned char>(buffer[i])));
+                    continue;
+                }
+                if (line.startsWith("progress ") && !progress(line.fromFirstOccurrenceOf(" ", false, false).getDoubleValue() * 0.97))
+                {
+                    process.kill();
+                    cache.deleteRecursively();
+                    return {};
+                }
+                if (line.trim().isNotEmpty())
+                    last = line.trim();
+                line.clear();
+            }
+        }
+        process.waitForProcessToFinish(5000);
+        input.deleteFile();
+        if (process.getExitCode() != 0 || !have())
+        {
+            error = "The AI splitter stopped: " + last;
+            cache.deleteRecursively();
+            return {};
+        }
+        if (down < 1.0f)
+            cache.getChildFile("gain.txt").replaceWithText(juce::String(1.0 / down, 9));
+    }
+
+    const auto gainFile = cache.getChildFile("gain.txt");
+    const auto up = gainFile.existsAsFile() ? gainFile.loadFileAsString().getFloatValue() : 1.0f;
+    std::array<AudioPtr, 3> parts;
+    for (size_t n = 0; n < 3; ++n)
+    {
+        const auto track = AudioEngine::loadFile(cache.getChildFile(juce::String(names[n]) + ".wav"), rate, error);
+        if (track == nullptr)
+            return {};
+        auto fitted = std::make_shared<juce::AudioBuffer<float>>(track->audio->getNumChannels(), length);
+        fitted->clear();
+        for (auto c = 0; c < fitted->getNumChannels(); ++c)
+            fitted->copyFrom(c, 0, *track->audio, c, 0, juce::jmin(length, track->audio->getNumSamples()));
+        fitted->applyGain(up);
+        parts[n] = fitted;
+    }
+    auto set = std::make_shared<StemSet>();
+    set->vocals = parts[0];
+    set->bass = parts[1];
+    set->drums = parts[2];
+    set->ai = true;
+    return set;
+}
+}
+
+juce::File EngineController::stemFolder() { return dataFolder().getChildFile("Stem splitter"); }
+
+std::unique_ptr<BuiltInInstrument> EngineController::makeBuiltIn(int sound, bool chopper) const
+{
+    const auto found = sources.find(sound);
+    if (found == sources.end())
+        return makeViceKeys();
+    if (chopper)
+        return std::make_unique<Chopper>(found->second);
+    return makeSampler(found->second);
+}
+
+// Hands a chopper its pads and knobs from the song. docs/SONG.md lists the fields.
+void EngineController::updateChopper(const Track& track, const juce::var& item)
+{
+    auto* chopper = track.rack != nullptr ? dynamic_cast<Chopper*>(track.rack->builtIn.get()) : nullptr;
+    const auto chop = item["chop"];
+    const auto source = whole(item, "sound");
+    if (chopper == nullptr || sources.count(source) == 0)
+        return;
+
+    const auto rate = engine.getSampleRate();
+    ChopSettings s;
+    const auto own = number(chop, "bpm"), tempo = juce::jlimit(20.0, 400.0, number(song, "bpm", 120.0));
+    s.speed = juce::jlimit(0.125, 8.0, flag(chop, "sync") && own > 0.0 ? tempo / own : number(chop, "speed", 1.0));
+    s.semitones = juce::jlimit(-24.0f, 24.0f, static_cast<float>(number(chop, "shift")));
+    s.vinyl = flag(chop, "vinyl");
+    s.poly = flag(chop, "poly");
+    s.keys = flag(chop, "keys");
+    s.selected = juce::jlimit(0, ChopSettings::padCount - 1, whole(chop, "sel"));
+    const auto& levels = items(chop, "stems");
+    for (auto n = 0; n < 4 && n < levels.size(); ++n)
+        s.stems[static_cast<size_t>(n)] = juce::jlimit(0.0f, 2.0f, static_cast<float>(static_cast<double>(levels[n])));
+    const auto& pads = items(chop, "pads");
+    for (auto n = 0; n < ChopSettings::padCount && n < pads.size(); ++n)
+    {
+        const auto& from = pads[n];
+        auto& pad = s.pads[static_cast<size_t>(n)];
+        pad.used = from.isObject();
+        if (!pad.used)
+            continue;
+        pad.from = std::llround(juce::jmax(0.0, number(from, "a")) * rate);
+        pad.to = std::llround(juce::jmax(0.0, number(from, "b")) * rate);
+        pad.semitones = juce::jlimit(-24.0f, 24.0f, static_cast<float>(number(from, "st")));
+        pad.speed = juce::jlimit(0.25, 4.0, number(from, "sp", 1.0));
+        pad.gain = juce::Decibels::decibelsToGain(juce::jlimit(-48.0f, 12.0f, static_cast<float>(number(from, "db"))), -48.0f);
+        pad.pan = juce::jlimit(-1.0f, 1.0f, static_cast<float>(number(from, "pan")));
+        pad.reverse = flag(from, "rev");
+        pad.gate = flag(from, "gate");
+    }
+    chopper->setSettings(s);
+
+    const auto ai = flag(chop, "ai");
+    const auto set = stemSets.find({ source, ai });
+    chopper->setStems(set != stemSets.end() ? set->second : nullptr);
+    // A song that uses stems splits its sample again when it's opened. Once: not after a failure.
+    const auto mixed = std::any_of(s.stems.begin(), s.stems.end(), [&](float v) { return !juce::approximatelyEqual(v, s.stems[0]); });
+    if (mixed && set == stemSets.end() && splitting.count({ source, ai }) == 0)
+        splitStems(source, ai ? "ai" : "quick");
+}
+
+void EngineController::chopInfo(int id, std::function<void(juce::var)> done)
+{
+    auto answer = [done](const SampleInfo& info)
+    {
+        juce::Array<juce::var> hits;
+        for (const auto& onset : info.onsets)
+            hits.add(juce::Array<juce::var>{ onset.at, onset.strength });
+        done(object({ { "bpm", info.bpm }, { "beat", info.beat }, { "bpmConfidence", info.bpmConfidence },
+                      { "key", info.key }, { "keyConfidence", info.keyConfidence }, { "hits", hits } }));
+    };
+    if (const auto known = sampleInfo.find(id); known != sampleInfo.end())
+        return answer(*known->second);
+    const auto found = sources.find(id);
+    if (found == sources.end())
+        return done(juce::var());
+
+    juce::WeakReference<EngineController> self(this);
+    loaders.addJob([self, source = found->second, rate = engine.getSampleRate(), answer, done, id]
+    {
+        auto info = std::make_shared<const SampleInfo>(analyseSample(*source->audio, rate));
+        juce::MessageManager::callAsync([self, source, info, answer, done, id]
+        {
+            if (auto* controller = self.get())
+            {
+                const auto now = controller->sources.find(id);
+                if (now == controller->sources.end() || now->second->original != source->original)
+                    return done(juce::var());        // another song was opened meanwhile
+                controller->sampleInfo[id] = info;
+                answer(*info);
+            }
+        });
+    });
+}
+
+juce::var EngineController::chopPicks(int id, const juce::var& options) const
+{
+    juce::Array<juce::var> list;
+    const auto known = sampleInfo.find(id);
+    if (known == sampleInfo.end())
+        return list;
+    std::vector<double> keep;
+    for (const auto& t : items(options, "keep"))
+        keep.push_back(static_cast<double>(t));
+    for (const auto t : pickChops(*known->second, juce::jlimit(1, 32, whole(options, "count", 32)), juce::jmax(0, whole(options, "round")), keep))
+        list.add(t);
+    return list;
+}
+
+void EngineController::stemEvent(int id, bool ai, const juce::String& state, double progress, const juce::String& error)
+{
+    emit("stems", object({ { "src", id }, { "how", ai ? "ai" : "quick" }, { "state", state }, { "progress", progress }, { "error", error } }));
+}
+
+void EngineController::splitStems(int id, const juce::String& how)
+{
+    const auto ai = how == "ai";
+    const auto which = std::pair{ id, ai };
+    const auto found = sources.find(id);
+    if (found == sources.end())
+        return;
+    if (stemSets.count(which) > 0)
+        return stemEvent(id, ai, "ready", 1.0);
+    if (const auto busy = splitting.find(which); busy != splitting.end() && busy->second != nullptr)
+        return;
+
+    auto stop = std::make_shared<std::atomic<bool>>(false);
+    splitting[which] = stop;
+    stemEvent(id, ai, "working", 0.0);
+    juce::WeakReference<EngineController> self(this);
+    splitter.addJob([self, source = found->second, rate = engine.getSampleRate(), stop, id, ai]
+    {
+        auto told = 0.0;
+        auto progress = [&](double p)
+        {
+            if (p - told >= 0.01)
+            {
+                told = p;
+                juce::MessageManager::callAsync([self, id, ai, p, stop]
+                {
+                    if (auto* controller = self.get(); controller != nullptr && !*stop)
+                        controller->stemEvent(id, ai, "working", p);
+                });
+            }
+            return !stop->load();
+        };
+        juce::String error;
+        const auto set = *stop ? StemSetPtr()
+                         : ai  ? splitWithAi(source->original, source->originalRate, rate, source->audio->getNumSamples(), progress, error)
+                               : splitQuick(*source->audio, rate, progress);
+        juce::MessageManager::callAsync([self, set, error, stop, source, id, ai]
+        {
+            auto* controller = self.get();
+            if (controller == nullptr || *stop)
+                return;
+            const auto now = controller->sources.find(id);
+            if (now == controller->sources.end() || now->second->original != source->original)
+                return;
+            if (set == nullptr)
+            {
+                controller->splitting[{ id, ai }] = nullptr;     // tried: only the button tries again
+                controller->log("error", error);
+                controller->stemEvent(id, ai, "failed", 0.0, error);
+                return;
+            }
+            controller->splitting.erase({ id, ai });
+            if (set->vocals->getNumSamples() != now->second->audio->getNumSamples())
+                return controller->splitStems(id, ai ? "ai" : "quick");   // the sound card changed speed meanwhile
+            controller->stemsReady(id, ai, set);
+        });
+    });
+}
+
+void EngineController::cancelStems(int id)
+{
+    for (const auto ai : { false, true })
+        if (const auto busy = splitting.find({ id, ai }); busy != splitting.end() && busy->second != nullptr)
+        {
+            *busy->second = true;
+            busy->second = nullptr;
+            stemEvent(id, ai, "failed", 0.0, {});
+        }
+}
+
+void EngineController::stemsReady(int id, bool ai, StemSetPtr set)
+{
+    stemSets[{ id, ai }] = std::move(set);
+    log("info", juce::String(ai ? "AI" : "Quick") + " stems ready for " + sources[id]->name);
+    stemEvent(id, ai, "ready", 1.0);
+    if (!engine.isOffline())
+        for (const auto& item : items(song, "tracks"))
+            if (whole(item, "sound") == id && item["chop"].isObject())
+                if (const auto track = engine.findTrack(whole(item, "id")))
+                    updateChopper(*track, item);
+    markEdited(true);
+}
+
+void EngineController::stemsToTracks(int id, bool ai)
+{
+    const auto found = sources.find(id);
+    const auto set = stemSets.find({ id, ai });
+    if (found == sources.end() || set == stemSets.end())
+        return;
+    juce::WeakReference<EngineController> self(this);
+    splitter.addJob([self, source = found->second, stems = set->second, rate = engine.getSampleRate(), ai]
+    {
+        auto melody = *source->audio;
+        for (const auto& part : { stems->vocals, stems->bass, stems->drums })
+            for (auto c = 0; c < melody.getNumChannels(); ++c)
+                melody.addFrom(c, 0, *part, juce::jmin(c, part->getNumChannels() - 1), 0, melody.getNumSamples(), -1.0f);
+        const auto name = juce::File::createLegalFileName(source->name);
+        const auto folder = juce::File::getSpecialLocation(juce::File::userMusicDirectory).getChildFile("Seeing Sounds").getChildFile("Stems").getChildFile(name);
+        juce::Array<juce::File> files;
+        juce::String error;
+        for (const auto& [part, audio] : { std::pair<const char*, const juce::AudioBuffer<float>*>{ "vocals", stems->vocals.get() }, { "melody", &melody }, { "bass", stems->bass.get() }, { "drums", stems->drums.get() } })
+        {
+            const auto file = folder.getChildFile(name + " " + part + (ai ? " (AI split)" : " (quick split)") + ".wav");
+            if (error.isEmpty())
+                error = AudioEngine::writeWav(*audio, rate, file, 24);
+            files.add(file);
+        }
+        juce::MessageManager::callAsync([self, files, error]
+        {
+            if (auto* controller = self.get())
+            {
+                if (error.isEmpty())
+                    controller->addFiles(files, "stems");
+                else
+                    controller->log("error", "Couldn't save the stems: " + error);
+            }
+        });
+    });
+}
+
+juce::var EngineController::getChopperStatus(int trackId) const
+{
+    const auto track = engine.findTrack(trackId);
+    const auto* chopper = track != nullptr && track->rack != nullptr ? dynamic_cast<Chopper*>(track->rack->builtIn.get()) : nullptr;
+    const auto now = chopper != nullptr ? chopper->getNow() : Chopper::Now{};
+    return object({ { "pad", now.pad }, { "seconds", now.seconds }, { "ai", haveAiStems() } });
 }
 
 // Turns beats into samples: where each clip sits and when each note starts and stops.
@@ -931,6 +1314,7 @@ void EngineController::rateChanged()
         converted->audio = toRate(source->original, source->originalRate, rate);
         source = converted;
     }
+    stemSets.clear();                              // made at the old speed; they're split again if they're in use
     for (const auto& track : engine.getTracks())   // samplers hold their sound, so make them again
         track->builtInSound = -2;
     if (song.isObject())
@@ -1621,8 +2005,7 @@ void EngineController::removePlugin(int trackId, int slotId)
         if (rack.instrument != nullptr && rack.instrument->id == slotId)
         {
             rack.instrument = nullptr;
-            const auto found = sources.find(track->builtInSound);
-            rack.builtIn = found != sources.end() ? makeSampler(found->second) : makeViceKeys();
+            rack.builtIn = makeBuiltIn(track->builtInSound, track->chopper);
         }
         rack.inserts.erase(std::remove_if(rack.inserts.begin(), rack.inserts.end(), [slotId](const auto& s) { return s->id == slotId; }),
                            rack.inserts.end());
@@ -1878,6 +2261,12 @@ void EngineController::clearEverything()
     windows.clear();
     engine.clearTracks();
     engine.setRack(engine.getMaster(), nullptr);
+    for (const auto& [which, stop] : splitting)
+        if (stop != nullptr)
+            *stop = true;
+    splitting.clear();
+    stemSets.clear();
+    sampleInfo.clear();
     sources.clear();
     parkedRacks.clear();
     missing.clear();

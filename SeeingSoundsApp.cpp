@@ -351,6 +351,37 @@ Browser::Options makeBrowserOptions(seeing_sounds::EngineController& controller)
         {
             controller.previewSound(arg(args, 0).toString(), [complete](const juce::var& result) { complete(result); });
         })
+        // ---- the Chopper ----
+        // chopInfo(source) -> { bpm, beat, bpmConfidence, key, keyConfidence, hits: [[seconds, strength], ...] }
+        .withNativeFunction("chopInfo", [&controller, arg](Args args, Complete complete)
+        {
+            controller.chopInfo(static_cast<int>(arg(args, 0)), [complete](const juce::var& info) { complete(info); });
+        })
+        // chopPicks(source, { count, round, keep }) -> [seconds, ...]
+        .withNativeFunction("chopPicks", [&controller, arg](Args args, Complete complete)
+        {
+            complete(controller.chopPicks(static_cast<int>(arg(args, 0)), arg(args, 1)));
+        })
+        // chopStems(source, "quick" | "ai" | "cancel"); progress arrives as "stems" events
+        .withNativeFunction("chopStems", [&controller, arg](Args args, Complete complete)
+        {
+            const auto how = arg(args, 1).toString();
+            if (how == "cancel")
+                controller.cancelStems(static_cast<int>(arg(args, 0)));
+            else
+                controller.splitStems(static_cast<int>(arg(args, 0)), how);
+            complete(true);
+        })
+        .withNativeFunction("chopStemsToTracks", [&controller, arg](Args args, Complete complete)
+        {
+            controller.stemsToTracks(static_cast<int>(arg(args, 0)), static_cast<bool>(arg(args, 1)));
+            complete(true);
+        })
+        // chopNow(track) -> { pad, seconds, ai }: polled while the Chopper is on screen
+        .withNativeFunction("chopNow", [&controller, arg](Args args, Complete complete)
+        {
+            complete(controller.getChopperStatus(static_cast<int>(arg(args, 0))));
+        })
         // ---- meters and scope ----
         .withNativeFunction("engineMeters", [&controller](Args, Complete complete) { complete(controller.getMetersAsVar()); })
         // engineReadSamples(channel, count) -> the last `count` output samples (max 16384)

@@ -16,6 +16,7 @@
 #   scripts/ss lv2             LV2 plug-ins installed on this machine (lv2ls)
 #   scripts/ss lv2-install [starter]   install the free LV2 plug-ins (Linux, sudo);
 #                              "starter" = just the beat-making basics
+#   scripts/ss stems-install   the AI stem splitter for the Chopper (150 MB, runs offline)
 #   scripts/ss doctor          check tools and libraries
 #
 # Settings (env vars):  SS_JOBS=2  SS_CONFIG=Release  SS_QUANTUM=128  SS_RATE=48000
@@ -236,6 +237,45 @@ setup() {
   say "Ready. Start it with: scripts/ss run -l"
 }
 
+# The Chopper's AI stems: a private Python with ONNX Runtime, and three small models.
+# It all goes in the app's own data folder, so deleting that folder removes it.
+STEM_MODELS="https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models"
+STEM_SUMS=(
+  "vocals daba83c2ee1afee9139766ad64c9b6808d6b6f092fff04bed3338be50baac721"
+  "drums 40f586b7091934dd6f5563f0cba8f14bad57ce88440da1098bf388ea716c2901"
+  "bass 0c3e77b9963185b1ea6bb46a4b8924137d9370fc1ccdefec7b1b416ef550dcaa"
+)
+
+stems_install() {
+  local home py="" p
+  if [ "$OS" = mac ]; then home="$HOME/Library/Application Support/Seeing Sounds/Stem splitter"
+  else home="${XDG_CONFIG_HOME:-$HOME/.config}/Seeing Sounds/Stem splitter"; fi
+  # ONNX Runtime comes ready-made for these versions of Python.
+  for p in "${SS_PYTHON:-}" python3.12 python3.11 python3.10 python3.9 python3 python3.13; do
+    [ -n "$p" ] && command -v "$p" >/dev/null 2>&1 || continue
+    if "$p" -c 'import sys, venv; sys.exit(not (3, 9) <= sys.version_info[:2] <= (3, 13))' 2>/dev/null; then py="$p"; break; fi
+  done
+  [ -n "$py" ] || die "needs Python 3.9 to 3.13. On a Mac: brew install python@3.12"
+  say "1 of 3: a private Python ($("$py" --version 2>&1))"
+  mkdir -p "$home/models"
+  "$py" -m venv "$home/python" || die "couldn't make it. On Linux: sudo apt install python3-venv"
+  say "2 of 3: ONNX Runtime"
+  "$home/python/bin/python" -m pip install --quiet --disable-pip-version-check --only-binary=:all: numpy onnxruntime
+  say "3 of 3: the models (90 MB)"
+  local entry name sum have file
+  for entry in "${STEM_SUMS[@]}"; do
+    name="${entry%% *}"; sum="${entry##* }"; file="$home/models/kuielab_a_$name.onnx"
+    have="$("$py" -c 'import hashlib,sys,os; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest() if os.path.exists(sys.argv[1]) else "")' "$file")"
+    [ "$have" = "$sum" ] && continue
+    curl -fL --progress-bar -o "$file.part" "$STEM_MODELS/kuielab_a_$name.onnx"
+    have="$("$py" -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$file.part")"
+    [ "$have" = "$sum" ] || { rm -f "$file.part"; die "the $name model isn't the file it should be, so it wasn't kept"; }
+    mv "$file.part" "$file"
+  done
+  cp "$ROOT/scripts/stems.py" "$home/stems.py"   # last: the app looks for this one
+  say "Ready. In the Chopper, press AI stems."
+}
+
 doctor() {
   local ok=1
   check() {  # $1 = command, $2 = "noversion" to skip asking it for --version
@@ -272,7 +312,8 @@ case "$cmd" in
   lv2)         lv2 ;;
   lv2-install) lv2_install "$@" ;;
   setup)       setup ;;
+  stems-install) stems_install ;;
   doctor)      doctor ;;
-  help|-h|--help) sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
+  help|-h|--help) sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
   *) die "unknown command '$cmd' (try: scripts/ss help)" ;;
 esac

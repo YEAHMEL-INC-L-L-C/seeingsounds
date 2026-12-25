@@ -195,7 +195,8 @@
       d.patterns.push({ id: newId(), name: 'Pattern 1', bars: 4, notes: [] });
       return load(d, '');
     }
-    if (what === 'sound') return edit('load sample', () => { const t = track(+arg); if (t) { t.sound = sources[0].id; t.name = sources[0].name; } });
+    if (what === 'sound') return edit('load sample', () => { const t = track(+arg); if (t) { t.sound = sources[0].id; t.name = sources[0].name; if (t.chop) t.chop = Chopper.fresh(); } });
+    if (what === 'chop') return edit('chop sample', d => sources.forEach(s => { const t = makeTrack('inst', s.name, { sound: s.id, chop: Chopper.fresh() }); d.tracks.push(t); d.sel = t.id; }));
     if (what === 'channel') return edit('add sample', d => sources.forEach(s => { const t = makeTrack('inst', s.name, { sound: s.id }); d.tracks.push(t); d.sel = t.id; }));
     if (what === 'at') {                                      // dropped on the playlist: at:track:beat
       const [, tr, beat] = purpose.split(':');

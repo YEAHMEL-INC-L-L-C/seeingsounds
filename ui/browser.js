@@ -106,7 +106,7 @@
     const [what, to] = where.split(':');
     if (what === 'sound') { const r = engine.racks[to]; if (r && r.instrument) engine.removePlugin(+to, r.instrument.id); }   // the sound takes over from the plugin
     if (id[0] === '/' || /^[A-Za-z]:/.test(id)) await engine.addSound(id, where); else { const made = await engine.builtIn(id); if (!made) return; S.place(where, [made]); }
-    if (what === 'at') return;
+    if (what === 'at' || what === 'chop') return;
     if (App.panel !== 'roll' && App.panel !== 'rack') App.show('rack', true);
     App.say(what === 'sound' ? s.name + ' is on that channel now' : s.name + ' added. Draw its notes in the piano roll.');
   }
@@ -128,6 +128,7 @@
     const t = document.elementFromPoint(x, y); if (!t || pane.contains(t)) return null;
     const chan = t.closest('.chan'); if (chan) { const c = S.track(+chan.dataset.id); return c && { box: chan, where: 'sound:' + c.id, text: 'use on ' + c.name }; }
     if (t === Playlist.canvas) { const b = t.getBoundingClientRect(), row = Playlist.rowAt(y - b.top), at = S.snap(Playlist.beatAt(x - b.left)); return { box: $('playlist'), where: 'at:' + (row && row.track && row.track.kind === 'audio' ? row.track.id : 0) + ':' + at, text: 'place as audio' }; }
+    if (t.closest('#chop')) return { box: $('panel'), where: 'chop', text: 'chop it up' };
     if (t.closest('#roll,#rack')) return { box: $('panel'), where: 'channel', text: 'new channel' };
     return null;
   }

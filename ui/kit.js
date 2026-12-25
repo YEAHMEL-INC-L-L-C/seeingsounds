@@ -89,7 +89,8 @@
 
     async function use(p) {
       closeDialog();
-      if (p.builtIn === 'vice') { if (trackId) Song.edit('use Vice Keys', () => { t.sound = 0; }); else Song.addTrack('inst', 'Vice Keys'); if (trackId) { const r = engine.racks[trackId]; if (r && r.instrument) engine.removePlugin(trackId, r.instrument.id); } return; }
+      if (p.builtIn === 'vice') { if (trackId) Song.edit('use Vice Keys', () => { t.sound = 0; delete t.chop; }); else Song.addTrack('inst', 'Vice Keys'); if (trackId) { const r = engine.racks[trackId]; if (r && r.instrument) engine.removePlugin(trackId, r.instrument.id); } return; }
+      if (p.builtIn === 'chop') return chooseAudio('chop');
       if (p.builtIn === 'sample') return kit.chooseAudio(trackId ? 'sound:' + trackId : 'channel');
       const to = trackId === null ? Song.addTrack('inst', p.name).id : trackId;
       if (trackId && kind === 'inst') Song.edit('instrument', () => { if (/^(Vice Keys|Kick|Clap|Hat|Snare)( \d+)?$/.test(t.name)) t.name = p.name; });
@@ -100,7 +101,7 @@
       title.textContent = kind === 'inst' ? (trackId === null ? 'Add an instrument' : 'Change the instrument') : 'Add an effect to ' + (trackId === 0 ? 'Master' : t ? t.name : '');
       seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === kind));
       let items = P.list.filter(p => p.instrument === (kind === 'inst'));
-      if (kind === 'inst') items = [{ builtIn: 'vice', name: 'Vice Keys', format: 'built in' }, { builtIn: 'sample', name: 'Sampler (choose a sound)', format: 'built in' }].concat(items);
+      if (kind === 'inst') items = [{ builtIn: 'vice', name: 'Vice Keys', format: 'built in' }, { builtIn: 'sample', name: 'Sampler (choose a sound)', format: 'built in' }].concat(trackId === null ? [{ builtIn: 'chop', name: 'Chopper (32 pads from one sample)', format: 'built in' }] : []).concat(items);
       items = items.filter(p => !q || (p.name + ' ' + (p.maker || '')).toLowerCase().includes(q));
       list.textContent = '';
       items.forEach(p => { const b = el('button', { title: p.name + (p.maker ? ' by ' + p.maker : '') }, el('span', { textContent: p.name }), el('small', { textContent: p.format === 'AudioUnit' ? 'AU' : p.format })); b.onclick = () => use(p); list.append(b); });

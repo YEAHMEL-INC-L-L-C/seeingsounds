@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 
 #include "AudioEngine.h"
+#include "Chopper.h"
 #include "Plugins.h"
 
 #include <atomic>
@@ -69,6 +70,22 @@ public:
     void listSounds(const juce::File& folder, std::function<void(juce::var)> done);
     // Plays a kit id or a file once without adding it to the song. Empty = stop.
     void previewSound(const juce::String& idOrPath, std::function<void(juce::var)> done);
+
+    // ---- the Chopper ----
+    // Tempo, key and hits of a sound: { bpm, beat, bpmConfidence, key, keyConfidence, hits }.
+    // Worked out once per sound, in the background.
+    void chopInfo(int sourceId, std::function<void(juce::var)> done);
+    // One-click chops: { count, round, keep: [seconds] } -> [seconds].
+    juce::var chopPicks(int sourceId, const juce::var& options) const;
+    // Splits a sound into stems: "quick" (no AI, always there) or "ai" (the local model,
+    // if scripts/ss stems-install has been run). Progress and the result arrive as "stems"
+    // events: { src, how, progress, state: "working" / "ready" / "failed", error }.
+    void splitStems(int sourceId, const juce::String& how);
+    void cancelStems(int sourceId);
+    // Puts the stems in the song as new sounds, sent as "imported" with purpose "stems".
+    void stemsToTracks(int sourceId, bool ai);
+    juce::var getChopperStatus(int trackId) const;   // { pad, seconds } while it plays, and { ai } if the model's there
+    static juce::File stemFolder();
 
     // ---- playing and recording ----
     void togglePlay();
@@ -166,6 +183,10 @@ private:
     SourcePtr addSource(const TrackPtr& decoded, const juce::String& builtIn = {});
     juce::var describe(const Source& source) const;
     void compileFor(const TrackList& list);
+    std::unique_ptr<BuiltInInstrument> makeBuiltIn(int sound, bool chopper) const;
+    void updateChopper(const Track& track, const juce::var& item);
+    void stemsReady(int sourceId, bool ai, StemSetPtr stems);
+    void stemEvent(int sourceId, bool ai, const juce::String& state, double progress, const juce::String& error = {});
     void rateChanged();
     void stopRecording();
 
@@ -196,6 +217,9 @@ private:
     bool waitingHeard = false;
     std::map<int, SourcePtr> sources;
     int nextSource = 1, nextSlot = 1;
+    std::map<int, std::shared_ptr<const SampleInfo>> sampleInfo;
+    std::map<std::pair<int, bool>, StemSetPtr> stemSets;                        // by sound, and whether AI made them
+    std::map<std::pair<int, bool>, std::shared_ptr<std::atomic<bool>>> splitting;   // set to true to stop one
     std::map<int, juce::var> parkedRacks;           // plug-ins of deleted tracks, for undo
     std::map<int, juce::Array<juce::var>> missing;  // plug-ins this computer doesn't have: kept when saving
     std::map<int, std::unique_ptr<PluginWindow>> windows;
@@ -240,6 +264,7 @@ private:
     std::shared_ptr<std::atomic<int>> previewRequest = std::make_shared<std::atomic<int>>(0);   // only the newest one plays
 
     std::unique_ptr<juce::FileChooser> chooser;
+    juce::ThreadPool splitter{ juce::ThreadPoolOptions{}.withThreadName("SS stem splitter").withNumberOfThreads(1) };
     juce::ThreadPool loaders{ juce::ThreadPoolOptions{}.withThreadName("SS file loader").withNumberOfThreads(2) };
 
     JUCE_DECLARE_WEAK_REFERENCEABLE(EngineController)

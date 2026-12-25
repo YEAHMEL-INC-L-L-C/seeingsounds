@@ -75,7 +75,7 @@
       case 'take': applySources([p.source]); emit('take', p); break;
       case 'project': applySources(p.sources, true); emit('project', p); break;
       case 'recpeaks': emit('recpeaks', { track: p.track, start: p.start, seconds: p.seconds, data: floats(p.data) }); break;
-      default: emit(e.type, p);       // measuring, stale, scan, render, notes, saved
+      default: emit(e.type, p);       // stems, measuring, stale, scan, render, notes, saved
     }
   });
 

@@ -114,6 +114,7 @@ struct Track
     std::atomic<float> peakLeft{ 0.0f }, peakRight{ 0.0f };  // since the last readMeters()
     std::atomic<float> peakInput{ 0.0f };
 
+    bool chopper = false;                       // message thread: its built-in is a Chopper
     int builtInSound = -1;                      // message thread: -1 audio track, 0 Vice Keys, else a sampler's sound
 
     std::shared_ptr<const TrackContent> content;

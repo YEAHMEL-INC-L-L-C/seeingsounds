@@ -62,6 +62,7 @@ target_sources(SeeingSounds PRIVATE
     engine/Plugins.cpp
     engine/AudioEngine.cpp
     engine/Instruments.cpp
+    engine/Chopper.cpp
     engine/Analysis.cpp
     engine/Demo.cpp
 )
@@ -95,6 +96,7 @@ target_sources(SeeingSoundsEngineTests PRIVATE
     tests/EngineTests.cpp
     engine/AudioEngine.cpp
     engine/Instruments.cpp
+    engine/Chopper.cpp
     engine/Analysis.cpp
     engine/Demo.cpp
 )

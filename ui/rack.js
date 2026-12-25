@@ -1,13 +1,14 @@
 /* Channel rack: one row per instrument, with steps for the pattern in hand.
-   A step is just a note at C5 on the sixteenth, so rack and piano roll always agree. */
+   A step is just a note at C5 on the sixteenth (or, for a Chopper, the selected pad), so
+   rack and piano roll always agree. */
 (function () {
   'use strict';
-  const { $, C, el, fit, box, menu, ask, knob, dbText } = kit, S = Song, pane = $('rack'), STEP = .25, HIT = 60;
+  const { $, C, el, fit, box, menu, ask, knob, dbText } = kit, S = Song, pane = $('rack'), STEP = .25, hitOf = t => window.Chopper ? Chopper.noteFor(t) : 60;
   const top = el('div', { className: 'ptop' }), list = el('div', { className: 'chans' }); pane.append(top, list);
   let rows = [], key = '', lastStep = -1;
 
   const notesOf = t => S.pattern() ? S.pattern().notes.filter(n => n.tr === t.id) : [];
-  const onGrid = n => n.p === HIT && Math.abs(n.t / STEP - Math.round(n.t / STEP)) < 1e-4 && n.d <= STEP + 1e-4;
+  const onGrid = n => n.p === hitOf(S.track(n.tr)) && Math.abs(n.t / STEP - Math.round(n.t / STEP)) < 1e-4 && n.d <= STEP + 1e-4;
 
   function build() {
     const p = S.pattern(); top.textContent = ''; list.textContent = ''; rows = []; if (!p) return;
@@ -24,16 +25,16 @@
       const pan = knob('Pan', -1, 1, 0, () => t.pan, v => engine.setTrack(t.id, { pan: v }), v => S.edit('pan', () => { t.pan = v; }));
       const vol = knob('Volume', -48, 6, 0, () => t.db, v => { engine.setTrack(t.id, { db: v }); App.say(t.name + ' ' + dbText(v) + ' dB'); }, v => S.edit('volume', () => { t.db = v; }));
       const r = engine.racks[t.id], plug = r && r.instrument, nm = el('button', { className: 'nm', textContent: t.name, title: plug ? plug.name + '. Click to open its window.' : 'Click to pick this channel' });
-      nm.onclick = () => { const was = S.doc.sel; S.set({ sel: t.id }); if (plug) engine.openPlugin(t.id, plug.id); else if (was === t.id) { engine.note(t.id, HIT, .8); setTimeout(() => engine.note(t.id, HIT, 0), 200); } };
+      nm.onclick = () => { const was = S.doc.sel; S.set({ sel: t.id }); if (plug) engine.openPlugin(t.id, plug.id); else if (was === t.id) { const p = hitOf(t); engine.note(t.id, p, .8); setTimeout(() => engine.note(t.id, p, 0), 200); } };
       const c = el('canvas'); c.setAttribute('aria-label', t.name + ' steps'); row.append(led, pan, vol, nm, c); list.append(row); rows.push({ t, c, row });
-      const rowMenu = e => { e.preventDefault(); chanMenu(t, plug, e); }; nm.oncontextmenu = rowMenu; nm.ondblclick = () => App.show('roll'); hook(t, c);
+      const rowMenu = e => { e.preventDefault(); chanMenu(t, plug, e); }; nm.oncontextmenu = rowMenu; nm.ondblclick = () => App.show(t.chop ? 'chop' : 'roll', true); hook(t, c);
     }
     paint();
   }
   function chanMenu(t, plug, e) {
     S.set({ sel: t.id });
-    const fill = (every, from) => S.edit('fill steps', d => { const p = S.pattern(), n = S.patternBeats(p) / STEP; p.notes = p.notes.filter(x => x.tr !== t.id || !onGrid(x)); for (let i = from; i < n; i += every) p.notes.push({ id: S.newId(), tr: t.id, p: HIT, t: i * STEP, d: STEP, v: .8 }); });
-    menu([{ label: 'Piano roll', key: 'F7', run: () => App.show('roll') }, plug && { label: 'Open ' + plug.name, run: () => engine.openPlugin(t.id, plug.id) }, { label: 'Change instrument...', run: () => kit.pickPlugin('inst', t.id) }, { label: 'Load a sound...', run: () => kit.chooseAudio('sound:' + t.id) }, { label: 'Add effect...', run: () => kit.pickPlugin('fx', t.id) }, '-',
+    const fill = (every, from) => S.edit('fill steps', d => { const p = S.pattern(), n = S.patternBeats(p) / STEP; p.notes = p.notes.filter(x => x.tr !== t.id || !onGrid(x)); for (let i = from; i < n; i += every) p.notes.push({ id: S.newId(), tr: t.id, p: hitOf(t), t: i * STEP, d: STEP, v: .8 }); });
+    menu([t.chop && { label: 'Chopper', key: 'F3', run: () => App.show('chop', true) }, { label: 'Piano roll', key: 'F7', run: () => App.show('roll') }, plug && { label: 'Open ' + plug.name, run: () => engine.openPlugin(t.id, plug.id) }, { label: 'Change instrument...', run: () => kit.pickPlugin('inst', t.id) }, { label: 'Load a sound...', run: () => kit.chooseAudio('sound:' + t.id) }, { label: 'Add effect...', run: () => kit.pickPlugin('fx', t.id) }, '-',
       { label: 'Fill every 2 steps', run: () => fill(2, 0) }, { label: 'Fill every 4 steps', run: () => fill(4, 0) }, { label: 'Fill beats 2 and 4', run: () => fill(8, 4) }, { label: 'Clear notes', run: () => S.edit('clear', () => { S.pattern().notes = S.pattern().notes.filter(n => n.tr !== t.id); }) }, '-',
       { label: 'Rename...', run: () => ask('Rename channel', t.name, v => S.edit('rename', () => { t.name = v; })) }, { label: 'Move up', run: () => S.moveTrack(t.id, -1) }, { label: 'Move down', run: () => S.moveTrack(t.id, 1) }, { label: 'Delete channel', run: () => S.removeTrack(t.id) }], e.clientX, e.clientY);
   }
@@ -41,7 +42,7 @@
   function hook(t, c) {
     let on = null, last = -1;
     const step = e => Math.floor((e.clientX - c.getBoundingClientRect().left) / c.clientWidth * S.patternBeats(S.pattern()) / STEP);
-    const put = i => { if (i === last || i < 0 || i >= S.patternBeats(S.pattern()) / STEP) return; last = i; S.edit('steps', () => { const p = S.pattern(), have = p.notes.find(n => n.tr === t.id && Math.abs(n.t - i * STEP) < 1e-3); if (on && !have) p.notes.push({ id: S.newId(), tr: t.id, p: HIT, t: i * STEP, d: STEP, v: .8 }); if (!on && have) p.notes = p.notes.filter(n => n !== have); }); };
+    const put = i => { if (i === last || i < 0 || i >= S.patternBeats(S.pattern()) / STEP) return; last = i; S.edit('steps', () => { const p = S.pattern(), have = p.notes.find(n => n.tr === t.id && Math.abs(n.t - i * STEP) < 1e-3); if (on && !have) p.notes.push({ id: S.newId(), tr: t.id, p: hitOf(t), t: i * STEP, d: STEP, v: .8 }); if (!on && have) p.notes = p.notes.filter(n => n !== have); }); };
     c.onpointerdown = e => {
       if (e.button === 2) return; S.set({ sel: t.id }); if (!notesOf(t).every(onGrid)) return App.show('roll');     // a melody: edit it in the piano roll
       c.setPointerCapture(e.pointerId); last = -1; const i = step(e); on = !notesOf(t).some(n => Math.abs(n.t - i * STEP) < 1e-3); S.hold('steps'); put(i); c.onpointermove = m => put(step(m));

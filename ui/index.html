@@ -38,7 +38,7 @@
   <div class="panels" role="group" aria-label="Panels">
     <button id="undo" class="icon" aria-label="Undo" title="Undo"><svg viewBox="0 0 16 16"><path d="M6 3 2 7l4 4V8.500h4a2 2 0 0 1 0 4H7v1.500h3a3.500 3.500 0 0 0 0-7H6z"/></svg></button>
     <button id="redo" class="icon" aria-label="Redo" title="Redo"><svg viewBox="0 0 16 16"><path d="m10 3 4 4-4 4V8.500H6a2 2 0 0 0 0 4h3v1.500H6a3.500 3.500 0 0 1 0-7h4z"/></svg></button>
-    <span class="seg" id="tabs"><button data-p="rack" title="Channel rack (F6)">Rack</button><button data-p="roll" title="Piano roll (F7)">Piano roll</button><button data-p="mixer" title="Mixer (F9)">Mixer</button><button data-p="meters" title="Spectrogram and loudness">Meters</button></span>
+    <span class="seg" id="tabs"><button data-p="rack" title="Channel rack (F6)">Rack</button><button data-p="chop" title="Chopper: 32 pads from one sample (F3)">Chopper</button><button data-p="roll" title="Piano roll (F7)">Piano roll</button><button data-p="mixer" title="Mixer (F9)">Mixer</button><button data-p="meters" title="Spectrogram and loudness">Meters</button></span>
   </div>
 </div>
 
@@ -69,6 +69,7 @@
   <section class="panel" id="panel">
     <div class="grab" id="grab" title="Drag to resize"></div>
     <div class="pane" data-p="rack" id="rack" hidden></div>
+    <div class="pane" data-p="chop" id="chop" hidden></div>
     <div class="pane" data-p="roll" id="roll" hidden></div>
     <div class="pane" data-p="mixer" id="mixer" hidden></div>
     <div class="pane meters" data-p="meters" hidden>
@@ -112,6 +113,7 @@
 <script src="kit.js"></script>
 <script src="playlist.js"></script>
 <script src="rack.js"></script>
+<script src="chopper.js"></script>
 <script src="studio.js"></script>
 <script src="mixer.js"></script>
 <script src="browser.js"></script>

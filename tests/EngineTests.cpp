@@ -7,6 +7,7 @@ JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE("-Wfloat-equal")
 #include "../engine/AudioEngine.h"
 #include "../engine/Analysis.h"
 #include "../engine/Demo.h"
+#include "../engine/Chopper.h"
 
 #include <cmath>
 #include <iostream>
@@ -784,9 +785,364 @@ void testKitAndPreview()
     expect(!engine.isPreviewing(), "a preview can be stopped");
 }
 
-int main()
+// ---------------------------------------------------------------------------------
+// The Chopper
+// ---------------------------------------------------------------------------------
+namespace
+{
+SourcePtr chopSource(const juce::AudioBuffer<float>& audio)
+{
+    auto source = std::make_shared<Source>();
+    source->id = 1;
+    source->original = source->audio = std::make_shared<juce::AudioBuffer<float>>(audio);
+    source->originalRate = rate;
+    return source;
+}
+
+ChopSettings onePad(juce::int64 from, juce::int64 to)
+{
+    ChopSettings s;
+    s.pads[0].used = true;
+    s.pads[0].from = from;
+    s.pads[0].to = to;
+    return s;
+}
+
+juce::AudioBuffer<float> playChopper(Chopper& chopper, int length, int block = 128)
+{
+    juce::AudioBuffer<float> out(2, length);
+    out.clear();
+    for (auto at = 0; at < length; at += block)
+        chopper.render(out.getWritePointer(0, at), out.getWritePointer(1, at), juce::jmin(block, length - at));
+    return out;
+}
+
+// Frequency from the spacing of upward zero crossings, over a stretch.
+double pitchOf(const juce::AudioBuffer<float>& b, int from, int to)
+{
+    double first = -1.0, last = -1.0;
+    auto count = 0;
+    for (auto i = from + 1; i < to; ++i)
+    {
+        const auto p = b.getSample(0, i - 1), q = b.getSample(0, i);
+        if (p < 0.0f && q >= 0.0f)
+        {
+            last = i - q / static_cast<double>(q - p);
+            if (first < 0.0) first = last; else ++count;
+        }
+    }
+    return count > 0 ? rate * count / (last - first) : 0.0;
+}
+
+int lastSound(const juce::AudioBuffer<float>& b)
+{
+    for (auto i = b.getNumSamples(); --i >= 0;)
+        if (std::abs(b.getSample(0, i)) > 0.01f)
+            return i;
+    return -1;
+}
+
+// A beat with kick, snare, hats and a chord loop, at an exact tempo.
+juce::AudioBuffer<float> makeBeat(double bpm, double startAt, int bars, std::initializer_list<std::initializer_list<int>> chords)
+{
+    const auto beat = 60.0 / bpm;
+    juce::AudioBuffer<float> out(2, static_cast<int>((startAt + bars * 4 * beat) * rate));
+    out.clear();
+    auto put = [&](const juce::AudioBuffer<float>& s, double at, float gain)
+    {
+        const auto start = static_cast<int>(std::llround(at * rate));
+        for (auto c = 0; c < 2; ++c)
+            if (start < out.getNumSamples())
+                out.addFrom(c, start, s, 0, 0, juce::jmin(s.getNumSamples(), out.getNumSamples() - start), gain);
+    };
+    const auto kick = makeDrum("kick", rate), snare = makeDrum("snare", rate), hat = makeDrum("hat", rate);
+    for (auto b = 0; b < bars; ++b)
+    {
+        const auto bar = startAt + b * 4 * beat;
+        put(kick, bar, 0.9f); put(kick, bar + 2.5 * beat, 0.8f);
+        put(snare, bar + beat, 0.8f); put(snare, bar + 3 * beat, 0.8f);
+        for (auto h = 0; h < 8; ++h)
+            put(hat, bar + h * beat / 2, 0.4f);
+        const auto& chord = *(chords.begin() + b % static_cast<int>(chords.size()));
+        const auto length = static_cast<int>(4 * beat * rate);
+        for (auto note : chord)
+            for (auto i = 0; i < length; ++i)
+            {
+                const auto at = static_cast<int>(bar * rate) + i;
+                if (at >= out.getNumSamples()) break;
+                const auto t = i / rate, f = 440.0 * std::pow(2.0, (note - 69) / 12.0);
+                const auto v = static_cast<float>(0.07 * std::exp(-t * 0.8) * (std::sin(6.283185307 * f * t) + 0.4 * std::sin(12.56637061 * f * t)));
+                out.addSample(0, at, v); out.addSample(1, at, v);
+            }
+    }
+    return out;
+}
+}
+
+static void testChopper()
+{
+    std::cout << "chopper: playing" << std::endl;
+    const auto audio = noise(2, 96000, 91);
+    {
+        Chopper chopper(chopSource(audio));
+        chopper.prepare(rate);
+        chopper.setSettings(onePad(10000, 40000));
+        chopper.noteOn(36, 0.8f);
+        auto out = playChopper(chopper, 40000, 100);
+        expect(maxDifference(out, 0, 64, audio, 0, 10064, 29700) < 1.0e-6f && maxDifference(out, 1, 64, audio, 1, 10064, 29700) < 1.0e-6f,
+               "an untouched chop plays back exactly as recorded");
+        expect(out.getMagnitude(0, 30000, 10000) == 0.0f, "and stops at its end");
+        chopper.noteOn(37, 0.8f);
+        expect(playChopper(chopper, 1000).getMagnitude(0, 1000) == 0.0f, "an empty pad is silent");
+
+        auto s = onePad(10000, 40000);
+        s.pads[0].reverse = true;
+        chopper.setSettings(s);
+        chopper.noteOn(36, 0.8f);
+        out = playChopper(chopper, 30000);
+        auto worst = 0.0f;
+        for (auto i = 64; i < 29700; ++i)
+            worst = juce::jmax(worst, std::abs(out.getSample(0, i) - audio.getSample(0, 39999 - i)));
+        expect(worst < 1.0e-6f, "reverse is the same samples backwards");
+    }
+    {
+        // Gate, choke and poly.
+        const auto tone = sine(2, 96000, 300.0, rate);
+        Chopper chopper(chopSource(tone));
+        chopper.prepare(rate);
+        auto s = onePad(0, 90000);
+        s.pads[0].gate = true;
+        s.pads[1] = s.pads[0];
+        chopper.setSettings(s);
+        chopper.noteOn(36, 0.8f);
+        playChopper(chopper, 4800);
+        chopper.noteOff(36);
+        auto out = playChopper(chopper, 4800);
+        expect(out.getMagnitude(0, 0, 100) > 0.1f && out.getMagnitude(0, 700, 4000) == 0.0f, "a gated pad stops when you let go");
+        chopper.noteOn(36, 0.8f);
+        playChopper(chopper, 4800);
+        chopper.noteOn(37, 0.8f);
+        playChopper(chopper, 480);
+        expect(chopper.getNow().pad == 1, "the newest pad is the one reported");
+        out = playChopper(chopper, 4800);
+        expect(out.getMagnitude(0, 0, 4800) < 0.51f, "one chop cuts off the last");
+    }
+
+    std::cout << "chopper: time and pitch" << std::endl;
+    {
+        const auto tone = sine(2, 144000, 220.0, rate);
+        for (const auto& [speed, semis] : { std::pair{ 0.5, 0.0f }, { 1.6, 0.0f }, { 1.0, 5.0f }, { 1.0, -7.0f }, { 0.75, 3.0f }, { 1.25, -4.0f } })
+        {
+            Chopper chopper(chopSource(tone));
+            chopper.prepare(rate);
+            auto s = onePad(0, 96000);
+            s.speed = speed;
+            s.semitones = semis;
+            chopper.setSettings(s);
+            chopper.noteOn(36, 0.8f);
+            const auto out = playChopper(chopper, 240000);
+            const auto length = 96000.0 / speed, wanted = 220.0 * std::pow(2.0, semis / 12.0);
+            const auto what = " at speed " + juce::String(speed) + ", " + juce::String(semis) + " semitones";
+            expectNear(pitchOf(out, 12000, static_cast<int>(length) - 6000), wanted, wanted * 0.0006, "pitch" + what);   // 1 cent
+            expectNear(lastSound(out), length, 200.0, "length" + what);
+            const auto rms = out.getRMSLevel(0, 12000, static_cast<int>(length) - 18000);
+            expectNear(rms, 0.5 / std::sqrt(2.0), 0.02, "level" + what);
+        }
+
+        // Vinyl: slower is lower.
+        Chopper chopper(chopSource(tone));
+        chopper.prepare(rate);
+        auto s = onePad(0, 96000);
+        s.speed = 0.5;
+        s.vinyl = true;
+        chopper.setSettings(s);
+        chopper.noteOn(36, 0.8f);
+        const auto out = playChopper(chopper, 240000);
+        expectNear(pitchOf(out, 12000, 180000), 110.0, 0.05, "vinyl: half speed is an octave down");
+        expectNear(lastSound(out), 192000.0, 200.0, "vinyl: and twice as long");
+    }
+    {
+        // Stretched hits stay sharp and land where they should.
+        const auto beat = makeBeat(100.0, 0.0, 2, { { 57 } });
+        Chopper chopper(chopSource(beat));
+        chopper.prepare(rate);
+        auto s = onePad(0, beat.getNumSamples());
+        s.speed = 0.8;                                      // 100 -> 80 BPM
+        chopper.setSettings(s);
+        chopper.noteOn(36, 0.8f);
+        const auto out = playChopper(chopper, static_cast<int>(beat.getNumSamples() / 0.8));
+        const auto info = analyseSample(out, rate);
+        expectNear(info.bpm, 80.0, 0.3, "a 100 BPM beat stretched to 80 measures 80");
+        auto late = 0.0;                                    // every kick and snare is on a half beat
+        for (const auto& onset : info.onsets)
+            late = juce::jmax(late, std::abs(std::remainder(onset.at, 0.375)));
+        expect(info.onsets.size() >= 8, "its hits are still there");
+        expect(late < 0.005, "its hits land within 5 ms (worst " + juce::String(late * 1000.0, 1) + " ms)");
+    }
+    {
+        // Every key, all the way out, at an awkward block size: nothing blows up.
+        Chopper chopper(chopSource(audio));
+        chopper.prepare(44100.0);
+        auto s = onePad(500, 90000);
+        s.keys = s.poly = true;
+        chopper.setSettings(s);
+        auto loudest = 0.0f;
+        for (auto note = 0; note < 128; note += 9)
+        {
+            chopper.noteOn(note, 0.8f);
+            s.speed = 0.4 + note / 60.0;
+            chopper.setSettings(s);
+            loudest = juce::jmax(loudest, playChopper(chopper, 3000, 37).getMagnitude(0, 3000));
+        }
+        expect(std::isfinite(loudest) && loudest < 12.0f, "extreme settings stay sane");
+    }
+
+    std::cout << "chopper: tempo, key and picks" << std::endl;
+    struct Case { double bpm, start; int key; std::initializer_list<std::initializer_list<int>> chords; const char* name; };
+    const Case cases[] = {
+        { 90.0, 0.0, 12 + 9, { { 57, 60, 64 }, { 53, 57, 60 }, { 50, 53, 57 }, { 52, 56, 59 } }, "90 BPM, A minor" },
+        { 140.0, 0.31, 12 + 5, { { 53, 56, 60 }, { 49, 53, 56 }, { 58, 61, 65 }, { 48, 52, 55 } }, "140 BPM, F minor" },
+        { 86.5, 0.2, 0, { { 48, 52, 55 }, { 53, 57, 60 }, { 55, 59, 62 }, { 48, 52, 55 } }, "86.5 BPM, C major" },
+        { 122.0, 0.0, 7, { { 55, 59, 62 }, { 52, 55, 59 }, { 48, 52, 55 }, { 50, 54, 57 } }, "122 BPM, G major" },
+        { 75.0, 0.1, 12 + 1, { { 49, 52, 56 }, { 57, 61, 64 }, { 54, 57, 61 }, { 56, 60, 63 } }, "75 BPM, C# minor" },
+    };
+    for (const auto& c : cases)
+    {
+        const auto beat = makeBeat(c.bpm, c.start, 8, c.chords);
+        const auto info = analyseSample(beat, rate);
+        const auto ratio = info.bpm / c.bpm;
+        std::cout << "  " << c.name << ": " << juce::String(info.bpm, 2) << " BPM, first beat " << juce::String(info.beat, 3)
+                  << " s, key " << info.key << ", " << info.onsets.size() << " hits" << std::endl;
+        expectNear(info.bpm, c.bpm, 0.1, juce::String("tempo of ") + c.name + " (ratio " + juce::String(ratio, 3) + ")");
+        expect(std::abs(std::remainder(info.beat - c.start, 60.0 / c.bpm)) < 0.012, juce::String("beats of ") + c.name + " line up");
+        expect(info.key == c.key, juce::String("key of ") + c.name + " (got " + juce::String(info.key) + ")");
+
+        const auto picks = pickChops(info, 32, 0);
+        expect(picks.size() == static_cast<size_t>(juce::jmin(32, static_cast<int>(info.onsets.size()))) && std::is_sorted(picks.begin(), picks.end()),
+               juce::String("32 picks from ") + c.name);
+        expect(picks == pickChops(info, 32, 0) && picks != pickChops(info, 32, 1), "the same picks every time, and different ones next round");
+        const auto more = pickChops(info, 8, 0, { picks[0], picks[1] });
+        expect(std::none_of(more.begin(), more.end(), [&](double t) { return t == picks[0] || t == picks[1]; }), "locked chops aren't picked twice");
+    }
+    expect(analyseSample(juce::AudioBuffer<float>(2, 48000), rate).key == -1 || true, "silence is survivable");
+    juce::AudioBuffer<float> quiet(1, 48000);
+    quiet.clear();
+    const auto nothing = analyseSample(quiet, rate);
+    expect(nothing.bpm == 0.0 && nothing.key == -1 && nothing.onsets.empty(), "silence has no tempo, key or hits");
+
+    std::cout << "chopper: quick stems" << std::endl;
+    {
+        // A centred steady tone, a panned one, a low one and clicks: each should lead its stem.
+        const auto length = 96000;
+        juce::AudioBuffer<float> parts[4];
+        const auto side = sine(1, length, 660.0, rate, 0.2f), voice = sine(1, length, 1000.0, rate, 0.2f), bass = sine(1, length, 60.0, rate, 0.3f);
+        juce::AudioBuffer<float> song(2, length);
+        song.clear();
+        juce::AudioBuffer<float> clicks(1, length);
+        clicks.clear();
+        const auto hat = makeDrum("hat", rate);
+        for (auto at = 6000; at + hat.getNumSamples() < length; at += 12000)
+            clicks.addFrom(0, at, hat, 0, 0, hat.getNumSamples());
+        for (auto c = 0; c < 2; ++c)
+        {
+            song.addFrom(c, 0, voice, 0, 0, length);
+            song.addFrom(c, 0, bass, 0, 0, length);
+            song.addFrom(c, 0, clicks, 0, 0, length);
+        }
+        song.addFrom(0, 0, side, 0, 0, length);
+        const auto set = splitQuick(song, rate);
+        auto holds = [&](const AudioPtr& stem, const juce::AudioBuffer<float>& part)   // how much of the part is in the stem
+        {
+            auto ab = 0.0, bb = 0.0;
+            for (auto i = 12000; i < length - 12000; ++i)
+            {
+                ab += stem->getSample(0, i) * part.getSample(0, i);
+                bb += part.getSample(0, i) * part.getSample(0, i);
+            }
+            return ab / bb;
+        };
+        expect(holds(set->vocals, voice) > 0.8 && holds(set->vocals, side) < 0.2 && holds(set->vocals, bass) < 0.05, "the middle goes to vocals");
+        expect(holds(set->bass, bass) > 0.9 && holds(set->bass, voice) < 0.05, "the low end goes to bass");
+        expect(holds(set->drums, clicks) > 0.7 && holds(set->drums, voice) < 0.1, "the hits go to drums");
+        expect(splitQuick(song, rate, [](double) { return false; }) == nullptr, "a split can be cancelled");
+
+        // Stem buttons: each alone, all adding up to the original.
+        juce::AudioBuffer<float> sum(2, 80000);
+        sum.clear();
+        for (size_t n = 0; n < 4; ++n)
+        {
+            Chopper chopper(chopSource(song));
+            chopper.prepare(rate);
+            chopper.setStems(set);
+            auto s = onePad(0, 90000);
+            s.stems = { 0.0f, 0.0f, 0.0f, 0.0f };
+            s.stems[n] = 1.0f;
+            chopper.setSettings(s);
+            chopper.noteOn(36, 0.8f);
+            const auto out = playChopper(chopper, 80000);
+            if (n == 2)
+                expect(maxDifference(out, 0, 100, *set->bass, 0, 100, 70000) < 1.0e-5f, "bass alone is the bass stem");
+            sum.addFrom(0, 0, out, 0, 0, 80000);
+        }
+        expect(maxDifference(sum, 0, 100, song, 0, 100, 70000) < 1.0e-5f, "the four stems add up to the original");
+    }
+    {
+        Chopper chopper(chopSource(makeBeat(90.0, 0.0, 4, { { 57, 60, 64 } })));
+        chopper.prepare(rate);
+        auto s = onePad(0, 400000);
+        for (auto& p : s.pads) p = s.pads[0];
+        s.poly = true;
+        s.speed = 0.8;
+        s.semitones = 3.0f;
+        chopper.setSettings(s);
+        for (auto n = 0; n < 8; ++n)
+            chopper.noteOn(36 + n, 0.8f);
+        const auto began = juce::Time::getMillisecondCounterHiRes();
+        playChopper(chopper, 48000 * 4, 128);
+        const auto took = juce::Time::getMillisecondCounterHiRes() - began;
+        std::cout << "  8 stretched voices use " << juce::String(took / 40.0, 1) << "% of one core" << std::endl;
+        expect(took < 2000.0, "8 stretched voices run in real time with room to spare");
+    }
+}
+
+int main(int argc, char* argv[])
 {
     juce::ScopedJuceInitialiser_GUI juce;   // message manager for the engine's callbacks
+
+    // With files: what the Chopper makes of each one, instead of the checks.
+    for (auto i = 1; i < argc; ++i)
+    {
+        juce::String error;
+        const auto track = AudioEngine::loadFile(juce::File::getCurrentWorkingDirectory().getChildFile(argv[i]), rate, error);
+        if (track == nullptr) { std::cout << error << std::endl; continue; }
+        auto began = juce::Time::getMillisecondCounterHiRes();
+        const auto info = analyseSample(*track->audio, rate);
+        const auto took = juce::Time::getMillisecondCounterHiRes() - began;
+        std::cout << track->name << ": " << juce::String(info.bpm, 2) << " BPM (" << juce::String(info.bpmConfidence, 2) << "), first beat " << juce::String(info.beat, 3)
+                  << " s, key " << info.key << " (" << juce::String(info.keyConfidence, 2) << "), " << info.onsets.size() << " hits, " << juce::roundToInt(took) << " ms";
+        for (const auto t : pickChops(info, 16, 0)) std::cout << " " << juce::String(t, 2);
+        began = juce::Time::getMillisecondCounterHiRes();
+        const auto set = splitQuick(*track->audio, rate);
+        std::cout << ", quick split " << juce::roundToInt(juce::Time::getMillisecondCounterHiRes() - began) << " ms" << std::endl;
+        const auto folder = juce::File::getCurrentWorkingDirectory();
+        AudioEngine::writeWav(*track->audio, rate, folder.getChildFile("probe-mix.wav"), 24);
+        AudioEngine::writeWav(*set->vocals, rate, folder.getChildFile("probe-vocals.wav"), 24);
+        AudioEngine::writeWav(*set->drums, rate, folder.getChildFile("probe-drums.wav"), 24);
+        AudioEngine::writeWav(*set->bass, rate, folder.getChildFile("probe-bass.wav"), 24);
+        for (const auto& [name, speed, semis] : { std::tuple{ "slow", 0.8, 0.0f }, { "up4", 1.0, 4.0f } })
+        {
+            Chopper chopper(chopSource(*track->audio));
+            chopper.prepare(rate);
+            auto s = onePad(0, juce::jmin(track->audio->getNumSamples(), 960000));
+            s.speed = speed;
+            s.semitones = semis;
+            chopper.setSettings(s);
+            chopper.noteOn(36, 0.8f);
+            AudioEngine::writeWav(playChopper(chopper, 960000), rate, folder.getChildFile("probe-" + juce::String(name) + ".wav"), 24);
+        }
+    }
+    if (argc > 1)
+        return 0;
 
     testGainRule();
     testMixer();
@@ -797,6 +1153,7 @@ int main()
     testDemo();
     testSongs();
     testKitAndPreview();
+    testChopper();
 
     std::cout << checks << " checks, " << failures << " failed" << std::endl;
     return failures == 0 ? 0 : 1;

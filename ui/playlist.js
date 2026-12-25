@@ -196,6 +196,7 @@
       !block && { label: 'Volume...', run: () => ask('Clip volume in dB', String(c.gain || 0), v => { const n = parseFloat(v); if (isFinite(n)) S.edit('clip volume', () => all().forEach(k => { if (!S.isBlock(k)) k.gain = clamp(n, -60, 24); })); }, '0 leaves it as recorded.') },
       !block && { label: 'Fade in...', run: () => ask('Fade in, in seconds', String(+(c.fi || 0).toFixed(3)), v => S.edit('fade in', () => { c.fi = clamp(parseFloat(v) || 0, 0, c.len); })) },
       !block && { label: 'Fade out...', run: () => ask('Fade out, in seconds', String(+(c.fo || 0).toFixed(3)), v => S.edit('fade out', () => { c.fo = clamp(parseFloat(v) || 0, 0, c.len); })) },
+      !block && engine.native && { label: 'Chop this up', run: () => { S.addTrack('inst', engine.sources.get(c.src).name + ' chops', { sound: c.src, chop: Chopper.fresh() }); App.show('chop', true); } },
       !block && { label: 'Use as a drum or instrument', run: () => { const s = engine.sources.get(c.src); S.addTrack('inst', s ? s.name : 'Sample', { sound: c.src }); App.show('rack'); } }, '-', { label: 'Delete', key: 'Del', run: () => S.removeItems([...ui.clips]) }], e.clientX, e.clientY);
   };
   function zoom(f, x) { const b = bOf(x); view.zoom = clamp(view.zoom * f, 1.2, 400); view.x = Math.max(0, b * view.zoom - x); redraw(); }

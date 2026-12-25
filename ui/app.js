@@ -151,12 +151,12 @@
   function show(p, force) {
     prefs.panel = p === prefs.panel && !force ? '' : p; keep(); document.querySelectorAll('.pane').forEach(x => { x.hidden = x.dataset.p !== prefs.panel; });
     document.querySelector('main').classList.toggle('nopanel', !prefs.panel); $('tabs').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.p === prefs.panel); b.setAttribute('aria-pressed', b.dataset.p === prefs.panel); });
-    Rack.refresh(); Mixer.refresh(); PianoRoll.refresh(); drawMixSoon();
+    layout(); Rack.refresh(); Chopper.refresh(); Mixer.refresh(); PianoRoll.refresh(); drawMixSoon();
     const studio = document.querySelector('#ss-switch [data-v=studio]'); if (studio && SSInfinity.ui.view !== 'infinity') { studio.classList.toggle('on', prefs.panel === 'roll'); document.querySelector('#ss-switch [data-v=transcend]').classList.toggle('on', prefs.panel !== 'roll'); }
   }
   const drawMixSoon = () => requestAnimationFrame(() => { if (metersOpen()) { drawMix(); movePlayhead(); } });
   $('tabs').onclick = e => { if (e.target.dataset.p) show(e.target.dataset.p); };
-  const layout = () => { const m = document.querySelector('main'); m.style.setProperty('--ph', clamp(prefs.height, 150, Math.max(150, m.clientHeight - 170)) + 'px'); m.classList.toggle('nohz', !prefs.horizon); m.classList.toggle('browse', prefs.browser); $('browse').setAttribute('aria-pressed', prefs.browser); drawMixSoon(); wake(); };
+  const layout = () => { const m = document.querySelector('main'); m.style.setProperty('--ph', clamp(Math.max(prefs.height, prefs.panel === 'chop' ? 390 : 0), 150, Math.max(150, m.clientHeight - 170)) + 'px'); m.classList.toggle('nohz', !prefs.horizon); m.classList.toggle('browse', prefs.browser); $('browse').setAttribute('aria-pressed', prefs.browser); drawMixSoon(); wake(); };
   const browse = () => { prefs.browser = !prefs.browser; keep(); layout(); if (!prefs.browser) engine.previewSound(''); }; $('browse').onclick = browse;
   $('grab').onpointerdown = e => { const y = e.clientY, h = $('panel').clientHeight; $('grab').setPointerCapture(e.pointerId); $('grab').onpointermove = m => { prefs.height = h + y - m.clientY; layout(); }; }; $('grab').onpointerup = () => { $('grab').onpointermove = null; keep(); };
 
@@ -170,9 +170,9 @@
     File: () => [{ label: 'New song', key: '⌘N', run: newSong }, { label: 'Open...', key: '⌘O', run: desk(() => engine.project('open')) }, { label: 'Save', key: '⌘S', run: desk(() => engine.project('save')) }, { label: 'Save as...', key: '⇧⌘S', run: desk(() => engine.project('saveAs')) }, { label: 'Recover last session', run: desk(() => engine.project('recover')) }, '-',
       { label: 'Add audio files...', key: '⌘I', run: () => kit.chooseAudio('tracks') }, { label: 'Export WAV...', key: '⌘E', run: () => engine.exportMix() }, '-', { label: 'Open the demo song', run: () => engine.loadDemo() }],
     Edit: () => [{ label: 'Undo' + (S.canUndo ? ' ' + S.canUndo : ''), key: '⌘Z', off: !S.canUndo, run: undo }, { label: 'Redo' + (S.canRedo ? ' ' + S.canRedo : ''), key: '⇧⌘Z', off: !S.canRedo, run: redo }, '-', { label: 'Cut', key: '⌘X', run: () => doEdit('x') }, { label: 'Copy', key: '⌘C', run: () => doEdit('c') }, { label: 'Paste', key: '⌘V', run: () => doEdit('v') }, { label: 'Duplicate', key: '⌘D', run: () => doEdit('d') }, { label: 'Slice at playhead', key: '⌘K', run: sliceHere }, { label: 'Delete', key: 'Del', run: () => S.removeItems([...S.ui.clips]) }, { label: 'Select all', key: '⌘A', run: () => doEdit('a') }],
-    Add: () => [{ label: 'Audio track', key: '⌘T', run: $('addTrack').onclick }, { label: 'Instrument...', run: () => kit.pickPlugin('inst', null) }, { label: 'Drum or sound...', run: () => kit.chooseAudio('channel') }, { label: 'Effect on ' + ((S.track(S.doc.sel) || {}).name || 'Master') + '...', run: $('addFx').onclick }, { label: 'Effect on Master...', run: () => kit.pickPlugin('fx', 0) }, '-', { label: 'Audio files...', key: '⌘I', run: () => kit.chooseAudio('tracks') }, { label: 'Pattern', key: 'F4', run: () => S.addPattern() }],
+    Add: () => [{ label: 'Audio track', key: '⌘T', run: $('addTrack').onclick }, { label: 'Instrument...', run: () => kit.pickPlugin('inst', null) }, { label: 'Drum or sound...', run: () => kit.chooseAudio('channel') }, { label: 'Sample to chop...', run: desk(() => kit.chooseAudio('chop')) }, { label: 'Effect on ' + ((S.track(S.doc.sel) || {}).name || 'Master') + '...', run: $('addFx').onclick }, { label: 'Effect on Master...', run: () => kit.pickPlugin('fx', 0) }, '-', { label: 'Audio files...', key: '⌘I', run: () => kit.chooseAudio('tracks') }, { label: 'Pattern', key: 'F4', run: () => S.addPattern() }],
     Patterns: () => S.doc.patterns.map(p => ({ label: p.name, on: p.id === S.doc.pattern, run: () => S.set({ pattern: p.id }) })).concat(['-', { label: 'New pattern', key: 'F4', run: () => S.addPattern() }, { label: 'Copy this pattern', run: () => S.addPattern(S.pattern()) }, { label: 'Rename...', run: () => ask('Rename pattern', S.pattern().name, v => S.edit('rename', () => { S.pattern().name = v; })) }, { label: 'Place at playhead', run: () => S.addBlock(S.doc.pattern, S.snap(S.position()), 0) }, { label: 'Delete', run: () => S.removePattern(S.doc.pattern) }]),
-    View: () => [{ label: 'Playlist only', key: 'F5', on: !prefs.panel, run: () => show('', true) }, { label: 'Channel rack', key: 'F6', on: prefs.panel === 'rack', run: () => show('rack', true) }, { label: 'Piano roll', key: 'F7', on: prefs.panel === 'roll', run: () => show('roll', true) }, { label: 'Plugin picker', key: 'F8', run: $('addFx').onclick }, { label: 'Mixer', key: 'F9', on: prefs.panel === 'mixer', run: () => show('mixer', true) }, { label: 'Sound browser', key: 'Alt F8', on: prefs.browser, run: browse }, { label: 'Spectrogram and loudness', on: prefs.panel === 'meters', run: () => show('meters', true) }, '-', { label: 'Sunset spectrum', on: prefs.horizon, run: () => { prefs.horizon = !prefs.horizon; keep(); layout(); } }, { label: 'Fit song to window', run: () => Playlist.fitAll() }],
+    View: () => [{ label: 'Playlist only', key: 'F5', on: !prefs.panel, run: () => show('', true) }, { label: 'Channel rack', key: 'F6', on: prefs.panel === 'rack', run: () => show('rack', true) }, { label: 'Chopper', key: 'F3', on: prefs.panel === 'chop', run: () => show('chop', true) }, { label: 'Piano roll', key: 'F7', on: prefs.panel === 'roll', run: () => show('roll', true) }, { label: 'Plugin picker', key: 'F8', run: $('addFx').onclick }, { label: 'Mixer', key: 'F9', on: prefs.panel === 'mixer', run: () => show('mixer', true) }, { label: 'Sound browser', key: 'Alt F8', on: prefs.browser, run: browse }, { label: 'Spectrogram and loudness', on: prefs.panel === 'meters', run: () => show('meters', true) }, '-', { label: 'Sunset spectrum', on: prefs.horizon, run: () => { prefs.horizon = !prefs.horizon; keep(); layout(); } }, { label: 'Fit song to window', run: () => Playlist.fitAll() }],
     Options: () => [{ label: 'Audio settings...', run: desk(() => engine.audioSettings()) }, { label: 'Scan for new plugins', run: desk(() => { engine.scanPlugins(); toast('Checking your plugins. You can keep working.'); }) }, { label: 'Recording offset...', run: () => ask('Recording offset in milliseconds', String(prefs.offset), v => { prefs.offset = clamp(parseFloat(v) || 0, -200, 200); keep(); engine.setRecordOffset(prefs.offset); }, 'If takes land late, raise this. If they land early, lower it.') }, '-',
       { label: 'Metronome', key: '⌘M', on: S.doc.metro, run: $('metro').onclick }, { label: 'Count-in before recording', on: prefs.countIn, run: $('count').onclick }, { label: 'Typing keyboard plays notes', key: '⌘P', on: keysOn, run: typingKeys }],
     Help: () => [{ label: 'Shortcuts', key: '?', run: shortcuts }, { label: 'Show the log', run: () => $('logBtn').onclick() }],
@@ -186,7 +186,7 @@
     if (k === 'a') { [...S.doc.clips, ...S.doc.blocks].forEach(c => S.ui.clips.add(c.id)); S.set({}); }
   }
   function shortcuts() {
-    const t = el('table'); [['Space', 'Play or stop'], ['R', 'Record'], ['L', 'Pattern or Song'], ['V P C S T D', 'Select, Draw, Slice, Slip, Mute, Delete'], ['⌘Z / ⇧⌘Z', 'Undo / Redo'], ['⌘C ⌘V ⌘D', 'Copy, paste, duplicate'], ['⌘K', 'Slice at the playhead'], ['F5 F6 F7 F9', 'Playlist, Rack, Piano roll, Mixer'], ['Alt F8', 'Sound browser: click to hear, Enter or drag to add'], ['⌘ + scroll', 'Zoom'], ['Option while dragging', 'Ignore the grid'], ['Shift-drag the ruler', 'Choose a loop']].forEach(([a, b]) => t.append(el('tr', {}, el('td', { textContent: a }), el('td', { textContent: b }))));
+    const t = el('table'); [['Space', 'Play or stop'], ['R', 'Record'], ['L', 'Pattern or Song'], ['V P C S T D', 'Select, Draw, Slice, Slip, Mute, Delete'], ['⌘Z / ⇧⌘Z', 'Undo / Redo'], ['⌘C ⌘V ⌘D', 'Copy, paste, duplicate'], ['⌘K', 'Slice at the playhead'], ['F3 F5 F6 F7 F9', 'Chopper, Playlist, Rack, Piano roll, Mixer'], ['1-8 Q-I A-K Z-,', 'The 32 pads, while the Chopper is open'], ['Alt F8', 'Sound browser: click to hear, Enter or drag to add'], ['⌘ + scroll', 'Zoom'], ['Option while dragging', 'Ignore the grid'], ['Shift-drag the ruler', 'Choose a loop']].forEach(([a, b]) => t.append(el('tr', {}, el('td', { textContent: a }), el('td', { textContent: b }))));
     const ok = el('button', { className: 'pill', textContent: 'Got it' }); ok.onclick = kit.closeDialog; kit.dialog(el('div', { className: 'dlg' }, el('h3', { textContent: 'Shortcuts' }), t, ok));
   }
 
@@ -209,8 +209,9 @@
       return;
     }
     if (e.key === 'F8' && e.altKey) { e.preventDefault(); browse(); return; }
-    const f = { F4: () => S.addPattern(), F5: () => show('', true), F6: () => show('rack', true), F7: () => show('roll', true), F8: $('addFx').onclick, F9: () => show('mixer', true) }[e.key]; if (f) { e.preventDefault(); f(); return; }
+    const f = { F3: () => show('chop', true), F4: () => S.addPattern(), F5: () => show('', true), F6: () => show('rack', true), F7: () => show('roll', true), F8: $('addFx').onclick, F9: () => show('mixer', true) }[e.key]; if (f) { e.preventDefault(); f(); return; }
     if (field) return;
+    if (Chopper.key(e, true)) { e.preventDefault(); return; }
     if (keysOn && PIANO[e.code] && !e.altKey) { e.preventDefault(); if (!e.repeat && !down.has(e.code)) { const t = S.track(S.doc.sel), id = t && t.kind === 'inst' ? t.id : (S.channels()[0] || {}).id; if (id) { down.set(e.code, [id, PIANO[e.code]]); engine.note(id, PIANO[e.code], .8); } } return; }
     if (prefs.panel === 'roll' && document.activeElement !== Playlist.canvas && PianoRoll.key(e)) { e.preventDefault(); return; }
     if (e.code === 'Home') return engine.seek(0);
@@ -230,6 +231,7 @@
     e.preventDefault(); depth = 0; $('drop').hidden = true; if (!e.dataTransfer.files.length) return;
     const r = Playlist.canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, rack = $('rack').getBoundingClientRect(); let why = 'tracks';
     if (x > 0 && y > 0 && x < r.width && y < r.height) { const row = Playlist.rowAt(y); why = 'at:' + (row && row.track ? row.track.id : 0) + ':' + S.snap(Playlist.beatAt(x)); }
+    else if (!$('chop').hidden && e.clientY > $('chop').getBoundingClientRect().top && e.clientX < $('chop').getBoundingClientRect().right) why = 'chop';
     else if (!$('rack').hidden && e.clientY > rack.top && e.clientX < rack.right) why = 'channel';
     engine.addFiles([...e.dataTransfer.files], why);
   });
@@ -281,10 +283,16 @@
       // The sound browser: hear an 808, then put one in the piano roll and take it out again.
       const heard = await engine.previewSound('808-deep'); r.preview = !!(heard && heard.seconds > 1 && heard.peaks.length); await engine.previewSound('');
       const count = S.channels().length; await SoundBrowser.add('808-deep'); r.browser = S.channels().length === count + 1 && S.track(S.doc.sel).name === '808 Deep'; S.undo();
+      // The Chopper, on the demo song: tempo, picks, a stem split, and pads you can hear.
+      S.edit('test', () => {}); engine.loadDemo(); await until(() => S.audioTracks().length > 2 && !S.channels().length, 20000);
+      const drums = engine.sources.get(S.doc.clips[0].src); S.place('chop', [drums]); show('chop', true); const chop = S.track(S.doc.sel);
+      await until(() => Chopper.info(chop.sound), 20000); await Chopper.find(); await wait(300); r.chopBpm = chop.chop.bpm; r.chops = S.track(chop.id).chop.pads.filter(Boolean).length;
+      Chopper.stem(3); r.stems = await until(() => (Chopper.stems(chop.sound + 'quick') || {}).state === 'ready', 60000);
+      engine.note(chop.id, 36, .8); for (let i = 0; i < 20 && !r.chopHeard; i++) { r.chopHeard = (await engine.call('chopNow', chop.id)).pad === 0; await wait(20); }
       r.exportError = await engine.exportMix(path.replace(/[^\\/]+$/, '') + 'self-test.wav');
       r.plugins = engine.plugins.list.length; r.device = engine.device;
     } catch (e) { r.crash = String(e); }
-    r.ok = r.screen && r.menus === 7 && r.measured && r.exportError === '' && r.preview && r.browser && !r.crash && !errors.length && (r.tracks || []).length === 6;
+    r.ok = r.screen && r.menus === 7 && r.measured && r.exportError === '' && r.preview && r.browser && Math.abs(r.chopBpm - 90) < .1 && r.chops > 8 && r.stems && !r.crash && !errors.length && (r.tracks || []).length === 6;
     engine.call('selfTestDone', r);
   }
 })();

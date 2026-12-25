@@ -177,6 +177,24 @@ main.browse .browser{display:flex}
 .knob{width:26px;height:26px;border-radius:50%;margin:auto;cursor:ns-resize;position:relative;background:radial-gradient(circle at 35% 30%,#4a2f86,#1e0f42);box-shadow:inset 0 0 0 1px #ffffff26;touch-action:none}
 .knob::after{content:"";position:absolute;left:50%;top:50%;width:2px;height:10px;margin-left:-1px;background:var(--sunset);border-radius:2px;transform-origin:50% 0;transform:rotate(calc(180deg + var(--a,0deg))) translateY(2px)}
 
+/* chopper */
+#chop .ptop{gap:6px}.num{width:54px;text-align:right;-moz-appearance:textfield;appearance:textfield}.num::-webkit-inner-spin-button{display:none}.opt.sm{padding:6px 8px;min-width:26px}.opt:disabled{opacity:.4;cursor:default}
+.gapline{width:1px;height:18px;background:#ffffff22;margin:0 4px}.key{color:var(--cyan);font-weight:800;min-width:66px;text-align:right}.shift{min-width:24px;text-align:center;font-weight:800;cursor:default}
+.chopbody{flex:1;min-height:0;display:flex;gap:10px;padding:2px 10px 9px}
+.chopleft{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:7px}.chopleft .wave{flex:1;min-height:60px;position:relative;border-radius:9px;overflow:hidden}.wave canvas{position:absolute;inset:0;touch-action:none}
+#chop .row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.stem[aria-pressed=true]{background:#ffffff1c;background:color-mix(in srgb,var(--c) 26%,transparent);box-shadow:inset 0 0 0 1px var(--c);color:var(--ink)}.stem[aria-pressed=false]{text-decoration:line-through;opacity:.6}
+.chopright{flex:1 1 0;max-width:560px;min-width:0;display:flex;flex-direction:column;gap:7px}
+.pads{flex:1;min-height:110px;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:5px}
+.padb{position:relative;border-radius:8px;background:#ffffff0b;box-shadow:inset 0 0 0 1px #ffffff14;text-align:left;padding:4px 7px;overflow:hidden;touch-action:none;color:var(--faint)}
+.padb b{font-weight:800;font-size:12px}.padb kbd{position:absolute;right:6px;top:5px;font:700 10px Archivo,system-ui;opacity:.65}.padb small{position:absolute;left:7px;bottom:3px;font-size:10px}
+.padb.full{background:#4a1f6e;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 42%,#1a0a36),color-mix(in srgb,var(--c) 14%,#1a0a36));color:var(--ink);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent)}
+.padb:hover{filter:brightness(1.2)}.padb.sel{box-shadow:inset 0 0 0 2px #fff}.padb.lit,.padb.full.down{background:var(--c);color:#14051f;box-shadow:0 0 16px var(--c)}
+.padrow{flex:none;justify-content:space-between;gap:5px 8px!important}.which{font-weight:800;white-space:nowrap}
+.kn{display:grid;grid-template-columns:28px auto;column-gap:5px;align-items:center;white-space:nowrap}.kn .knob{grid-row:1/3}.kn span{color:var(--muted);font-size:11px;line-height:1.1}.kn small{font-weight:800;font-size:11px;line-height:1.1;min-width:32px}.kn.off{opacity:.35;pointer-events:none}
+.lesson{margin:0 10px 7px;padding:8px 12px;border-radius:10px;background:#1f0e45;box-shadow:inset 0 0 0 1px rgba(255,159,67,.5);display:flex;align-items:center;gap:12px;flex:none}.lesson .say{flex:1;min-width:0}.lesson h3{display:inline;font-size:13px;font-weight:900;margin-right:8px}.lesson p{color:var(--muted);line-height:1.4}.lesson small{color:var(--sunset);font-weight:700}.lesson .row{flex-wrap:nowrap!important}.lesson>button{flex:none}
+.chopempty{margin:auto;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center;padding:20px}.chopempty h3{font:italic 400 24px "DM Serif Display",Georgia,serif}.chopempty p{color:var(--muted)}
+
 /* mixer */
 .mix{flex:1;min-height:0;display:flex}
 .strips{flex:1;display:flex;overflow-x:auto;padding:8px 4px 6px 8px;gap:4px}
@@ -227,6 +245,7 @@ footer{flex:none;height:var(--dock);display:flex;align-items:center;gap:10px;pad
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 
 @media(max-width:1420px){#addAudio{display:none}}
+@media(max-width:1480px){#count{display:none}}
 @media(max-width:1300px){.adds{gap:5px}.adds .pill{padding:7px 9px}.transport{gap:5px}#count,#barsBeats{display:none}.file #load{display:none}}
 @media(max-width:1000px){
   body{overflow:auto;height:auto;display:block}
